@@ -2,7 +2,18 @@
 
 وكالة شخص واحد في ألمانيا (Landing Pages + Digital Marketing) بتشتغل بـ **AI Agents بدل الفريلانسرز**، وعلى راسهم **Jarvis** اللي بيكلّم الأونر كل يوم الساعة 8 الصبح.
 
-**الحالة:** 🟡 مرحلة التخطيط (15.12.2026) · الهدف: MVP شغال يوم **31.12.2026**
+**الحالة:** 🟢 السيستم شغال محليًا من غير Keys (15.12.2026) · الهدف: MVP شغال يوم **31.12.2026**
+
+## تشغيل على اللاب
+
+```powershell
+npm install
+npm test          # 15 test
+npm run demo      # brief → بناء موقع → QA → موافقة → preview (من غير أي Keys)
+npm run dev       # agency-core على http://localhost:8080/health
+```
+
+أي Key مش موجود في `.env.local` يخلي الجزء ده يشتغل mock. لما الـ Keys تيجي حطها في `.env.local` (أو `.env` على السيرفر) من غير ما تغيّر كود. السيرفر: `infra/bootstrap-hetzner.sh`.
 
 ## الخطة
 

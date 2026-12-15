@@ -1,18 +1,31 @@
 # Progress
 
-## 15.12.2026: stopped here (Ahmad closed the laptop)
+## 15.12.2026 (afternoon): the system runs locally without any keys
 
-**Done**
-- Planning docs `docs/00`–`04`, plus Ahmad's answers in `docs/04`.
-- Skills adapted for the agency: `skills/agency-premium-web` (German template `landing-de`, German legal rules, one framework per project type) and `skills/agency-pro-video` (German and Arabic examples, Whisper word timing).
-- Agency site `apps/agency-site`: German, placeholder name "Agenturname". TypeScript and `npm run build` pass. Checked on mobile and desktop: no sideways scroll, footer links to Impressum and Datenschutz, no external requests.
+**Built and tested (15 tests pass, `npm run demo` passes)**
+- `packages/brain`: tables + task queue + approvals. Postgres in production, embedded PGlite on the laptop.
+- `packages/agents`: Claude Agent SDK runner (model per agent, per-run and daily budgets, workspace-only writes, allow-listed shell), brain MCP tools (`create_task`, `request_approval`, `needs_information`, `log`, `save_artifact`).
+- `apps/core`: API, worker, 08:00 briefing (Telegram text + ElevenLabs voice note), Telegram bot (`/brief`, `/tasks`, `/approvals`, `/spend`, `/new`, ✅/❌ buttons), Jarvis server tools, lead form endpoints.
+- `packages/tools`: brief + Readiness Gate, site scaffold from the skill template, static build, Playwright QA.
+- Pipeline: brief → Web Builder → build → QA → approval → preview. Ran it on the dentist demo: QA PASS, preview published.
+- `Dockerfile` + `docker-compose.yml` + `infra/bootstrap-hetzner.sh` (one command on a new server).
+- `agents/*/CLAUDE.md` + `skills.json`, `npm run sync-skills`.
+- `docs/03-costs.md`: lean plan.
 
-**Not done or open**
-- `qa.py` was not run because Python Playwright is not installed on this machine.
-- The site has the template's hero and sections. Next step: redesign the hero and at least two sections so it doesn't look like the template.
-- Waiting on: agency name and domain, Impressum data and privacy text (Tarek), the lead webhook URL, a decision on Jarvis (Telegram or Tarek's German number), and more web and ads skills from Ahmad.
+**Untested (needs keys)**
+- Real runs with the Claude key (copy, design, visual QA review).
+- Real Telegram (the token + both chat IDs).
+- ElevenLabs voice.
+- Docker on a real server (Docker isn't installed on the laptop).
 
-**Next (plan day 16.12)**
-- Open the accounts (list in `docs/04`).
-- Set up the Hetzner server with Docker Compose (Postgres, Caddy, core).
-- Scaffold the repo: pnpm workspace, `apps/core`, `packages/brain`.
+**Waiting on Tarek** (reminder 16.12, 9 AM)
+- The accounts.
+- The agency name and domain.
+- Impressum data.
+- Jarvis: Telegram only, or calls to his German number.
+
+**Next**
+- Inbox Agent (Gmail).
+- Marketing Agent (Campaign Package + CSV), once Ahmad sends the ads skills.
+- Redesign the agency site's hero.
+- The skills marked "احنا" in `skills/README.md`.
