@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, Eye, EyeOff, Maximize2, Minimize2, Rotate3d, X, ZoomIn } from "lucide-react";
+import { ArrowLeft, Eye, EyeOff, Maximize2, Minimize2, Rotate3d, ScanFace, Bot, X, ZoomIn } from "lucide-react";
 import { useStore } from "../data/store";
 import { DEPARTMENTS, DEPT, SPINE, WORK_DEPTS } from "../data/departments";
+import { DOORS, SCENES, head, robotOf, sprite, type View } from "../data/robots";
 import type { Agent, Department, DeptId, Pt, State } from "../data/types";
 import { AgentAvatar, Icon, Progress, StatusBadge, StageBadge } from "../components/ui";
 import { openAgent } from "../components/AgentChat";
@@ -11,40 +12,100 @@ import { go, href, useRoute } from "../lib/router";
 const ASPECT = 16 / 9;
 const IMG_SMALL = "./office/hq-2k.webp";
 const IMG_BIG = "./office/hq-5k.webp";
+/** Walking speed in percent of the office width per second. */
+const SPEED = 6.5;
+const STATUS_COLOR: Record<string, string> = { working: "#34d399", error: "#fb7185", idle: "#94a3b8", waiting: "#fbbf24", planned: "#a78bfa", offline: "#64748b" };
+const STATUS_AR: Record<string, string> = { working: "شغال", error: "فيه مشكلة", idle: "فاضي", waiting: "مستني", planned: "قريب", offline: "مقفول" };
 
-/** Where an agent should stand right now (visual only). Working: at its desk. Idle: lounge. Planned: ghost desk. */
+/** Where an agent should stand right now (visual only). Working: at its desk. Idle: lounge. Planned: its future desk, as a hologram. */
 function targetOf(a: Agent, i: number, s: State): { p: Pt; room: DeptId } {
   if (a.status === "working" || a.status === "error" || a.kind === "planned") {
     const d = DEPT[a.dept]; return { p: d.seats[a.seat % d.seats.length], room: a.dept };
   }
-  const l = DEPT.lounge; const idle = s.agents.filter((x) => x.status === "idle" || x.status === "waiting");
+  const l = DEPT.lounge; const idle = s.agents.filter((x) => x.status === "idle" || x.status === "waiting" || x.status === "offline");
   return { p: l.seats[Math.max(0, idle.indexOf(a)) % l.seats.length] ?? l.seats[i % l.seats.length], room: "lounge" };
 }
 
-/** Moves agents through the central spine when they change rooms, so they visibly walk between floors. */
-function useWalkers(agents: Agent[], s: State) {
-  const [pos, setPos] = useState<Record<string, { p: Pt; room: DeptId; walking: boolean }>>({});
-  const timers = useRef<Record<string, number>>({});
+interface Motion { x: number; y: number; room: DeptId; goal: DeptId; path: Pt[]; view: View; flip: boolean; walking: boolean }
+
+/**
+ * Moves every robot along the building's walkways: its room's door → the central spine → the next room's door → its desk.
+ * Runs on one requestAnimationFrame loop and writes straight to the DOM, so React does not re-render 60 times a second.
+ */
+function useRobotMotion(agents: Agent[], s: State) {
+  const mo = useRef<Record<string, Motion>>({});
+  const els = useRef<Record<string, HTMLElement | null>>({});
+  const sig = agents.map((a) => a.id + a.status + a.currentTaskId).join("|");
+
   useEffect(() => {
-    setPos((prev) => {
-      const next = { ...prev };
-      agents.forEach((a, i) => {
-        const t = targetOf(a, i, s);
-        const cur = prev[a.id];
-        if (!cur) { next[a.id] = { ...t, walking: false }; return; }
-        if (cur.room === t.room && cur.p.x === t.p.x && cur.p.y === t.p.y) return;
-        if (cur.room !== t.room) {
-          next[a.id] = { p: SPINE, room: t.room, walking: true };
-          window.clearTimeout(timers.current[a.id]);
-          timers.current[a.id] = window.setTimeout(() => setPos((p2) => ({ ...p2, [a.id]: { ...t, walking: true } })), 1400);
-          window.setTimeout(() => setPos((p2) => (p2[a.id] ? { ...p2, [a.id]: { ...p2[a.id], walking: false } } : p2)), 2900);
-        } else next[a.id] = { ...t, walking: false };
-      });
-      return next;
+    agents.forEach((a, i) => {
+      const t = targetOf(a, i, s);
+      const m = mo.current[a.id];
+      if (!m) { mo.current[a.id] = { x: t.p.x, y: t.p.y, room: t.room, goal: t.room, path: [], view: "front", flip: false, walking: false }; return; }
+      const end = m.path[m.path.length - 1] ?? { x: m.x, y: m.y };
+      if (m.goal === t.room && end.x === t.p.x && end.y === t.p.y) return;
+      if (t.room === m.room && !m.walking) m.path = [t.p];
+      else if (m.walking) m.path = [SPINE, DOORS[t.room], t.p];
+      else m.path = [DOORS[m.room], SPINE, DOORS[t.room], t.p];
+      m.goal = t.room;
     });
-  }, [agents.map((a) => a.id + a.status + a.currentTaskId).join("|")]); // eslint-disable-line react-hooks/exhaustive-deps
-  return pos;
+  }, [sig]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // idle robots stroll around the lounge now and then, so the building never looks frozen
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      const idle = Object.values(mo.current).filter((m) => m.room === "lounge" && m.goal === "lounge" && !m.path.length);
+      if (!idle.length) return;
+      const m = idle[Math.floor(Math.random() * idle.length)];
+      const taken = new Set(Object.values(mo.current).map((o) => `${o.x},${o.y}`));
+      const free = DEPT.lounge.seats.filter((p) => !taken.has(`${p.x},${p.y}`));
+      if (free.length) m.path = [free[Math.floor(Math.random() * free.length)]];
+    }, 7000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  useEffect(() => {
+    let raf = 0, last = performance.now();
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const tick = (now: number) => {
+      const dt = Math.min(0.05, (now - last) / 1000); last = now;
+      for (const id in mo.current) {
+        const m = mo.current[id];
+        if (m.path.length) {
+          const p = m.path[0];
+          const dx = p.x - m.x, dy = (p.y - m.y) / ASPECT; // same units on both axes
+          const dist = Math.hypot(dx, dy), step = reduce ? 1e9 : SPEED * dt;
+          if (dist <= step) {
+            m.x = p.x; m.y = p.y; m.path.shift();
+            if (!m.path.length) { m.walking = false; m.room = m.goal; m.view = "front"; }
+          } else {
+            m.x += (dx / dist) * step; m.y += (dy / dist) * step * ASPECT; m.walking = true;
+            m.view = Math.abs(dy) < Math.abs(dx) * 0.5 ? "side" : dy > 0 ? "front" : "back";
+            m.flip = dx > 0;
+          }
+        }
+        const el = els.current[id];
+        if (el) {
+          el.style.left = `${m.x}%`; el.style.top = `${m.y}%`; el.style.zIndex = String(20 + Math.round(m.y * 10));
+          el.dataset.view = m.view; el.dataset.walk = m.walking ? "1" : "0"; el.dataset.flip = m.flip ? "1" : "0";
+        }
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, []);
+
+  return { mo, els };
 }
+
+function useProgressive(small: string, big: string) {
+  const [src, setSrc] = useState(small);
+  useEffect(() => { setSrc(small); const i = new Image(); i.src = big; i.onload = () => setSrc(big); }, [small, big]);
+  return src;
+}
+
+type Mode = "body" | "head";
 
 export default function Office() {
   const route = useRoute();
@@ -56,6 +117,9 @@ export default function Office() {
   const [big, setBig] = useState(false);
   const [angles, setAngles] = useState(false);
   const [full, setFull] = useState(false);
+  const [mode, setMode] = useState<Mode>(() => (localStorage.getItem("office-mode") as Mode) ?? (window.innerWidth < 760 ? "head" : "body"));
+  const [par, setPar] = useState({ x: 0, y: 0 });
+  const [scene, setScene] = useState<DeptId | null>(null);
 
   useLayoutEffect(() => {
     const el = stage.current; if (!el) return;
@@ -67,89 +131,215 @@ export default function Office() {
     ro.observe(el); return () => ro.disconnect();
   }, []);
 
-  // load the 5K image after first paint, so zooming in stays sharp
-  useEffect(() => { const i = new Image(); i.src = IMG_BIG; i.onload = () => setBig(true); }, []);
+  // load the 5K image after first paint, so zooming in stays sharp; then warm up the close-up scenes
+  useEffect(() => {
+    const i = new Image(); i.src = IMG_BIG; i.onload = () => setBig(true);
+    const t = window.setTimeout(() => Object.values(SCENES).forEach((sc) => { const j = new Image(); j.src = `./scenes/${sc!.img}-sm.webp`; }), 2500);
+    return () => window.clearTimeout(t);
+  }, []);
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if (e.key === "Escape" && focus) go("office"); };
     window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k);
   }, [focus]);
+  useEffect(() => { localStorage.setItem("office-mode", mode); }, [mode]);
+  // the camera flies in first, then the close-up of the room fades in on top
+  useEffect(() => {
+    if (!focus || !SCENES[focus]) { setScene(null); return; }
+    const t = window.setTimeout(() => setScene(focus), 650);
+    return () => window.clearTimeout(t);
+  }, [focus]);
 
   const d = focus ? DEPT[focus] : null;
   const narrow = box.W < 760;
-  const panelW = d ? (narrow ? box.W - 24 : Math.min(420, box.W * 0.36)) : 0;
+  const panelW = d ? (narrow ? box.W - 24 : Math.min(420, box.W * 0.34)) : 0;
+  const area = useMemo(() => {
+    const left = narrow ? 12 : panelW + 24, top = 56;
+    const width = narrow ? box.W - 24 : box.W - panelW - 36, height = narrow ? box.H * 0.54 - 68 : box.H - 68;
+    return { left, top, width, height };
+  }, [box, panelW, narrow]);
   const transform = useMemo(() => {
     if (!d) return "translate(0px,0px) scale(1)";
     const r = d.hotspot;
     const rw = (r.w / 100) * box.w, rh = (r.h / 100) * box.h;
-    // wide: room to the right of the panel. narrow: room above the bottom sheet.
-    const availW = narrow ? box.W - 24 : box.W - panelW - 48, availH = narrow ? box.H * 0.5 - 60 : box.H - 120;
-    const k = Math.min(availW / rw, availH / rh, 4.2) * 0.86;
+    const k = Math.min(area.width / rw, area.height / rh, 4.2) * 0.9;
     const cxp = ((r.x + r.w / 2) / 100) * box.w, cyp = ((r.y + r.h / 2) / 100) * box.h;
-    const targetX = narrow ? box.W / 2 : panelW + 24 + availW / 2, targetY = 56 + availH / 2;
+    const targetX = area.left + area.width / 2, targetY = area.top + area.height / 2;
     return `translate(${targetX - box.x - cxp * k}px, ${targetY - box.y - cyp * k}px) scale(${k})`;
-  }, [d, box, panelW, narrow]);
+  }, [d, box, area]);
 
   const live = s.agents;
-  const pos = useWalkers(live, s);
+  const { els } = useRobotMotion(live, s);
   const recent = s.handoffs.filter((h) => Date.now() - new Date(h.at).getTime() < 6000);
+
+  const onMove = (e: React.MouseEvent) => {
+    if (focus || narrow) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    setPar({ x: ((e.clientX - r.left) / r.width - 0.5) * -14, y: ((e.clientY - r.top) / r.height - 0.5) * -9 });
+  };
 
   return (
     <div className={cx("flex h-full flex-col", full && "fixed inset-0 z-50 bg-bg")}>
-      <div ref={stage} className="office-stage flex-1" style={{ minHeight: 420 }}>
-        <div className="office-world" style={{ left: box.x, top: box.y, width: box.w, height: box.h, transform, containerType: "size" }}>
-          <img src={big ? IMG_BIG : IMG_SMALL} alt="مبنى الوكالة: مكتب المدير فوق، وتحته الأقسام بترتيب الشغل لحد التسليم" draggable={false} />
+      <div ref={stage} className="office-stage flex-1" style={{ minHeight: 420 }} onMouseMove={onMove} onMouseLeave={() => setPar({ x: 0, y: 0 })}>
+        <div className="office-par" style={{ transform: focus ? "none" : `translate(${par.x}px, ${par.y}px)` }}>
+          <div className={cx("office-world", scene && "dim")} style={{ left: box.x, top: box.y, width: box.w, height: box.h, transform, containerType: "size" }}>
+            <img src={big ? IMG_BIG : IMG_SMALL} alt="مبنى الوكالة: مكتب المدير فوق، وتحته الأقسام بترتيب الشغل لحد التسليم" draggable={false} />
 
-          {/* rooms */}
-          {DEPARTMENTS.map((dep) => (
-            <button key={dep.id} className={cx("hotspot", focus === dep.id && "on", focus && focus !== dep.id && "opacity-0 pointer-events-none")}
-              style={{ left: `${dep.hotspot.x}%`, top: `${dep.hotspot.y}%`, width: `${dep.hotspot.w}%`, height: `${dep.hotspot.h}%` }}
-              onClick={() => go(focus === dep.id ? "office" : `office/${dep.id}`)} aria-label={`افتح ${dep.name}`} />
-          ))}
+            {/* the Brain: the core that every department reads and writes */}
+            <div className={cx("core", recent.length > 0 && "hot")} style={{ left: `${SPINE.x}%`, top: `${SPINE.y - 6}%` }} aria-hidden><i /><i /><i /></div>
 
-          {/* labels at the leader lines of the original art, renamed to our departments */}
-          {labels && !focus && DEPARTMENTS.map((dep) => <RoomLabel key={dep.id} d={dep} s={s} />)}
+            {/* rooms */}
+            {DEPARTMENTS.map((dep) => (
+              <button key={dep.id} className={cx("hotspot", focus === dep.id && "on", focus && focus !== dep.id && "opacity-0 pointer-events-none")}
+                style={{ left: `${dep.hotspot.x}%`, top: `${dep.hotspot.y}%`, width: `${dep.hotspot.w}%`, height: `${dep.hotspot.h}%` }}
+                onMouseEnter={() => { const sc = SCENES[dep.id]; if (sc) { const j = new Image(); j.src = `./scenes/${sc.img}.webp`; } }}
+                onClick={() => go(focus === dep.id ? "office" : `office/${dep.id}`)} aria-label={`افتح ${dep.name}`} />
+            ))}
 
-          {/* live wall screen of the focused room */}
-          {d && d.screen && <RoomScreen d={d} s={s} />}
+            {/* hand-offs: a beam of light runs along the walkways from room to room through the Brain */}
+            <svg className="beams" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
+              {recent.map((h) => <Beam key={h.id} from={h.from} to={h.to} />)}
+            </svg>
 
-          {/* agents */}
-          {live.map((a) => {
-            const p = pos[a.id]; if (!p) return null;
-            const hidden = focus && p.room !== focus && !(focus === "brain");
-            return (
-              <button key={a.id} onClick={() => openAgent(a.id)} title={`${a.name} · ${a.codename}`}
-                className={cx("bot group", p.walking && "walking", a.status === "error" && "error", hidden && "opacity-0 pointer-events-none")}
-                style={{ left: `${p.p.x}%`, top: `${p.p.y}%`, ["--c" as string]: a.kind === "planned" ? "#a78bfa" : a.color, ["--s" as string]: focus ? "0.95cqw" : "1.5cqw" }}>
-                <span className="pin" style={{ background: a.kind === "planned" ? "transparent" : a.color, border: a.kind === "planned" ? "1px dashed #a78bfa" : undefined, color: a.kind === "planned" ? "#a78bfa" : undefined }}>
-                  {a.kind === "planned" ? "+" : a.name.replace(/^ال/, "").slice(0, 1)}
-                </span>
-                <span className="stem" />
-                <span className={cx("absolute left-1/2 top-full -translate-x-1/2 whitespace-nowrap rounded px-[.3cqw] font-semibold text-ink transition", focus ? "opacity-100" : "opacity-0 group-hover:opacity-100")}
-                  style={{ fontSize: focus ? ".42cqw" : ".8cqw", background: "rgb(6 11 22 / .85)", marginTop: ".15cqw" }}>
-                  {a.name}{a.kind === "planned" ? " (قريب)" : ""}
-                </span>
-              </button>
-            );
-          })}
+            {labels && !focus && DEPARTMENTS.map((dep) => <RoomLabel key={dep.id} d={dep} s={s} />)}
+            {d && d.screen && !SCENES[d.id] && <RoomScreen d={d} s={s} />}
 
-          {/* hand-off packets travel from room to room through the Brain */}
-          {recent.map((h) => <Packet key={h.id} from={h.from} to={h.to} label={h.taskId} />)}
+            {/* robots */}
+            {live.map((a) => <Robot key={a.id} a={a} mode={mode} hidden={!!scene} refCb={(el) => { els.current[a.id] = el; }} />)}
 
+            {recent.map((h) => <Packet key={h.id} from={h.from} to={h.to} label={h.taskId} />)}
+          </div>
         </div>
         {!focus && <TvScreen s={s} />}
+        {scene && d && <DeptScene key={scene} d={d} s={s} area={area} mode={mode} />}
 
         {/* toolbar */}
-        <div className="absolute top-3 left-3 z-20 flex gap-2">
-          <button className="btn btn-ghost btn-sm glass" onClick={() => setLabels((v) => !v)}>{labels ? <EyeOff size={15} /> : <Eye size={15} />}<span className="hidden sm:inline">{labels ? "إخفاء الأسامي" : "إظهار الأسامي"}</span></button>
-          <button className="btn btn-ghost btn-sm glass" onClick={() => setAngles(true)}><Rotate3d size={15} /><span className="hidden sm:inline">زوايا تانية</span></button>
+        <div className="absolute top-3 left-3 z-30 flex gap-2">
+          <button className="btn btn-ghost btn-sm glass" onClick={() => setMode((m) => (m === "body" ? "head" : "body"))} title="شكل الإيجنتس في المكتب">
+            {mode === "body" ? <ScanFace size={15} /> : <Bot size={15} />}<span className="hidden sm:inline">{mode === "body" ? "رؤوس بس" : "روبوتات كاملة"}</span>
+          </button>
+          <button className="btn btn-ghost btn-sm glass" onClick={() => setLabels((v) => !v)}>{labels ? <EyeOff size={15} /> : <Eye size={15} />}<span className="hidden lg:inline">{labels ? "إخفاء الأسامي" : "إظهار الأسامي"}</span></button>
+          <button className="btn btn-ghost btn-sm glass" onClick={() => setAngles(true)}><Rotate3d size={15} /><span className="hidden lg:inline">زوايا تانية</span></button>
           <button className="btn btn-ghost btn-sm glass" onClick={() => setFull((v) => !v)} aria-label="ملء الشاشة">{full ? <Minimize2 size={15} /> : <Maximize2 size={15} />}</button>
         </div>
-        {!focus && <div className="absolute top-3 right-3 z-20 hidden md:block glass rounded-xl px-3 py-2 text-xs text-soft"><span className="font-semibold text-ink">المكتب لايف</span> · دوس على أي قسم يعمل زووم · دوس على أي إيجنت تكلمه</div>}
+        {!focus && <div className="absolute top-3 right-3 z-30 hidden md:block glass rounded-xl px-3 py-2 text-xs text-soft"><span className="font-semibold text-ink">المكتب لايف</span> · دوس على أي قسم يعمل زووم · دوس على أي روبوت تكلمه</div>}
 
         {d && <RoomPanel d={d} s={s} width={panelW} narrow={narrow} />}
       </div>
       <HandoffTicker s={s} />
       {angles && <Angles onClose={() => setAngles(false)} />}
+    </div>
+  );
+}
+
+/** One robot in the building. Position, facing and the walking step are driven by useRobotMotion through data attributes. */
+function Robot({ a, mode, hidden, refCb }: { a: Agent; mode: Mode; hidden: boolean; refCb: (el: HTMLButtonElement | null) => void }) {
+  const { key, filter } = robotOf(a);
+  const planned = a.kind === "planned";
+  return (
+    <button ref={refCb} onClick={() => openAgent(a.id)} title={`${a.name} · ${a.codename}`} data-view="front"
+      className={cx("robot group", mode === "head" && "heads", planned && "holo", a.status === "error" && "error", hidden && "gone")}
+      style={{ ["--c" as string]: planned ? "#a78bfa" : a.color }}>
+      {mode === "body" ? <>
+        <span className="shadow" />
+        <span className="body"><span className="flip" style={{ filter: filter || undefined }}>
+          {(["front", "side", "back"] as View[]).map((v) => <img key={v} className={`v-${v}`} src={sprite(key, v, true)} alt="" draggable={false} />)}
+        </span></span>
+      </> : <>
+        <span className="headpin"><img src={head(key)} alt="" draggable={false} style={{ filter: filter || undefined }} /><span className="pip" style={{ background: STATUS_COLOR[a.status] }} /></span>
+        <span className="stem" />
+      </>}
+      <span className="tag">{a.name}{planned ? " (قريب)" : ""}</span>
+    </button>
+  );
+}
+
+/** A light beam along the walkways: sender's door → the Brain → receiver's door. */
+function Beam({ from, to }: { from: DeptId; to: DeptId }) {
+  const pts = [DEPT[from].seats[0], DOORS[from], SPINE, DOORS[to], DEPT[to].seats[0]];
+  const dpath = pts.map((p, i) => `${i ? "L" : "M"}${p.x} ${p.y}`).join(" ");
+  return <g>
+    <path d={dpath} className="beam-base" style={{ stroke: DEPT[to].color }} vectorEffect="non-scaling-stroke" pathLength={100} />
+    <path d={dpath} className="beam-run" style={{ stroke: DEPT[to].color }} vectorEffect="non-scaling-stroke" pathLength={100} />
+  </g>;
+}
+
+/** The close-up of a room: Tarek's empty department image, with the room's robots standing at their stations and a live screen. */
+function DeptScene({ d, s, area, mode }: { d: Department; s: State; area: { left: number; top: number; width: number; height: number }; mode: Mode }) {
+  const sc = SCENES[d.id]!;
+  const src = useProgressive(`./scenes/${sc.img}-sm.webp`, `./scenes/${sc.img}.webp`);
+  const who = d.id === "lounge"
+    ? s.agents.filter((a) => a.kind !== "planned" && (a.status === "idle" || a.status === "waiting" || a.status === "offline"))
+    : s.agents.filter((a) => a.dept === d.id && (a.status === "working" || a.status === "error" || a.kind === "planned"));
+  const away = d.id === "lounge" ? [] : s.agents.filter((a) => a.dept === d.id && !who.includes(a));
+  const spots = sc.spots.slice(0, Math.max(1, Math.min(who.length, sc.spots.length)));
+  // the window keeps a pleasant shape; the 16:9 picture covers it and is framed on the robots
+  const ar = Math.min(Math.max(area.width / area.height, 1.2), ASPECT);
+  const W = Math.min(area.width, area.height * ar), H = W / ar;
+  const k = Math.max(W / 16, H / 9), Wi = 16 * k, Hi = 9 * k;
+  const fx = spots.reduce((n, p) => n + p.x, 0) / spots.length / 100, fy = spots.reduce((n, p) => n + p.y, 0) / spots.length / 100;
+  const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+  const ox = clamp(W / 2 - fx * Wi, W - Wi, 0), oy = clamp(H / 2 - (fy - 0.12) * Hi, H - Hi, 0);
+  const compact = W < 560;
+  const scr = sc.screen && d.id !== "lounge" && !compact ? (() => {
+    const sw = clamp((sc.screen.w / 100) * Wi, 220, 300);
+    return { w: sw, x: clamp(ox + (sc.screen.x / 100) * Wi, sw / 2 + 12, W - sw / 2 - 12), y: clamp(oy + (sc.screen.y / 100) * Hi, 80, H - 120) };
+  })() : null;
+  return (
+    <div className="scene" style={{ left: area.left + (area.width - W) / 2, top: area.top + (area.height - H) / 2, width: W, height: H, ["--c" as string]: d.color }}>
+      <div className="absolute" style={{ left: ox, top: oy, width: Wi, height: Hi }}>
+        <img className="scene-img" src={src} alt={`${d.name} من قريب`} draggable={false} />
+        {who.slice(0, sc.spots.length).map((a, i) => <SceneRobot key={a.id} a={a} at={sc.spots[i]} h={sc.h} i={i} mode={mode} s={s} />)}
+      </div>
+      <div className="scene-vignette" />
+      {scr && <SceneScreen d={d} s={s} at={scr} />}
+      {!compact && <div className="absolute bottom-3 left-3 z-[60] flex flex-wrap items-center gap-2 text-sm">
+        <span className="glass rounded-xl px-3 py-1.5 font-bold text-ink">
+          {d.order > 0 && d.order < 8 && <span className="num me-2 rounded-full px-1.5 text-xs" style={{ background: d.color, color: "#04121a" }}>{d.order}</span>}{d.name}
+        </span>
+        {away.length > 0 && <span className="glass rounded-xl px-3 py-1.5 text-xs text-soft">في الاستراحة: {away.map((a) => a.name).join("، ")}</span>}
+        {!who.length && <span className="glass rounded-xl px-3 py-1.5 text-xs text-soft">مفيش حد على مكتبه دلوقتي</span>}
+      </div>}
+    </div>
+  );
+}
+
+function SceneRobot({ a, at, h, i, mode, s }: { a: Agent; at: Pt; h: number; i: number; mode: Mode; s: State }) {
+  const { key, filter } = robotOf(a);
+  const planned = a.kind === "planned";
+  const t = s.tasks.find((x) => x.id === a.currentTaskId);
+  return (
+    <button onClick={() => openAgent(a.id)} className={cx("srobot group", planned && "holo", a.status === "error" && "error", mode === "head" && "heads")}
+      style={{ left: `${at.x}%`, top: `${at.y}%`, height: mode === "head" ? `${h * 0.38}%` : `${h}%`, zIndex: 10 + Math.round(at.y), animationDelay: `${i * 110}ms`, ["--c" as string]: planned ? "#a78bfa" : a.color }}>
+      <span className="shadow" />
+      <span className="body"><img src={mode === "head" ? head(key) : sprite(key, "front")} alt="" draggable={false} style={{ filter: filter || undefined }} /></span>
+      <span className="stag glass text-[.72rem]">
+        <span className="flex items-center gap-1.5 font-bold text-ink"><span className="inline-block size-[7px] rounded-full" style={{ background: STATUS_COLOR[a.status] }} />{a.name}</span>
+        <span className="block text-muted">{planned ? `قريب: ${a.waitingFor ?? ""}` : t ? <span className="de">{t.id} · {Math.round(t.progress)}%</span> : STATUS_AR[a.status]}</span>
+        {t && <span className="mt-1 block h-[3px] overflow-hidden rounded-full bg-line"><span className="block h-full rounded-full transition-[width] duration-700" style={{ width: `${t.progress}%`, background: a.color }} /></span>}
+      </span>
+    </button>
+  );
+}
+
+function SceneScreen({ d, s, at }: { d: Department; s: State; at: { x: number; y: number; w: number } }) {
+  const c = deptCounts(s, d.id);
+  return (
+    <div className="glass scan absolute z-[50] overflow-hidden rounded-xl p-3 fade-in" style={{ left: at.x, top: at.y, width: at.w, transform: "translate(-50%,-50%)", borderColor: d.color + "99", boxShadow: `0 0 40px -8px ${d.color}` }}>
+      <div className="flex items-center justify-between text-xs font-bold" style={{ color: d.color }}><span className="flex items-center gap-1.5"><span className="pulse-dot size-1.5 rounded-full bg-bad" />{d.short} · LIVE</span><span className="num">{new Date().toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}</span></div>
+      <div className="mt-2 grid grid-cols-3 gap-1.5 text-center text-[.66rem]">
+        {[["شغال", c.running, "#34d399"], ["مستني", c.queued, "#e8eef8"], ["مراجعة", c.review, "#a78bfa"]].map(([l, v, col]) => (
+          <div key={l as string} className="rounded-lg bg-bg/60 py-1"><div className="num text-base font-bold" style={{ color: col as string }}>{v as number}</div><div className="text-muted">{l as string}</div></div>
+        ))}
+      </div>
+      <div className="mt-2 space-y-1.5">
+        {c.tasks.slice(0, 3).map((t) => (
+          <div key={t.id} className="text-[.68rem]">
+            <div className="flex justify-between gap-2 text-ink"><span className="truncate de">{t.title}</span><span className="num text-muted">{Math.round(t.progress)}%</span></div>
+            <div className="mt-0.5 h-1 rounded-full bg-line"><div className="h-full rounded-full transition-[width] duration-700" style={{ width: `${t.progress}%`, background: d.color }} /></div>
+          </div>
+        ))}
+        {!c.tasks.length && <div className="text-[.68rem] text-muted">مفيش شغل مفتوح في القسم ده</div>}
+      </div>
     </div>
   );
 }
@@ -166,7 +356,7 @@ function RoomLabel({ d, s }: { d: Department; s: State }) {
   const tr = side === "left" ? "translate(-100%, -50%)" : side === "right" ? "translate(0, -50%)" : side === "top" ? "translate(-50%, -100%)" : "translate(-50%, 0)";
   const idle = d.id === "lounge" ? s.agents.filter((a) => a.status === "idle").length : 0;
   return (
-    <button onClick={() => go(`office/${d.id}`)} className="absolute z-10 text-start" style={{ left: `${d.label.x}%`, top: `${d.label.y}%`, transform: tr, padding: side === "left" ? "0 .5cqw 0 0" : side === "right" ? "0 0 0 .5cqw" : ".4cqw 0" }}>
+    <button onClick={() => go(`office/${d.id}`)} className="absolute z-[1500] text-start" style={{ left: `${d.label.x}%`, top: `${d.label.y}%`, transform: tr, padding: side === "left" ? "0 .5cqw 0 0" : side === "right" ? "0 0 0 .5cqw" : ".4cqw 0" }}>
       <span className="glass flex items-center gap-[.5cqw] rounded-[.6cqw] px-[.7cqw] py-[.45cqw] transition hover:border-accent/60" style={{ borderColor: d.color + "55" }}>
         {d.order > 0 && <span className="num grid shrink-0 place-items-center rounded-full font-bold" style={{ width: "1.5cqw", height: "1.5cqw", fontSize: ".8cqw", background: d.color, color: "#04121a" }}>{d.order}</span>}
         {d.order === 0 && <Icon name="BrainCircuit" size={16} style={{ color: d.color, width: "1.4cqw", height: "1.4cqw" }} />}
@@ -190,7 +380,7 @@ function RoomScreen({ d, s }: { d: Department; s: State }) {
   const c = deptCounts(s, d.id);
   const w = d.hotspot.w * 0.42;
   return (
-    <div className="absolute z-[7] glass scan overflow-hidden rounded-[.35cqw] fade-in" style={{ left: `${d.screen!.x}%`, top: `${d.screen!.y}%`, width: `${w}%`, transform: "translate(-50%,-50%)", padding: ".35cqw .45cqw", borderColor: d.color + "88" }}>
+    <div className="absolute z-[1400] glass scan overflow-hidden rounded-[.35cqw] fade-in" style={{ left: `${d.screen!.x}%`, top: `${d.screen!.y}%`, width: `${w}%`, transform: "translate(-50%,-50%)", padding: ".35cqw .45cqw", borderColor: d.color + "88" }}>
       <div className="flex items-center justify-between font-bold" style={{ fontSize: ".42cqw", color: d.color }}><span>{d.name} · LIVE</span><span className="num">{new Date().toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}</span></div>
       <div className="mt-[.2cqw] space-y-[.18cqw]">
         {c.tasks.slice(0, 4).map((t) => (
@@ -206,15 +396,14 @@ function RoomScreen({ d, s }: { d: Department; s: State }) {
 }
 
 function Packet({ from, to, label }: { from: DeptId; to: DeptId; label: string }) {
-  const a = DEPT[from].seats[0], b = DEPT[to].seats[0];
-  const [p, setP] = useState<Pt>(a);
+  const [p, setP] = useState<Pt>(DEPT[from].seats[0]);
   const [gone, setGone] = useState(false);
   useEffect(() => {
-    const t1 = window.setTimeout(() => setP(SPINE), 50);
-    const t2 = window.setTimeout(() => setP(b), 1400);
-    const t3 = window.setTimeout(() => setGone(true), 3200);
-    return () => { clearTimeout(t1); clearTimeout(t2); clearTimeout(t3); };
-  }, [b]);
+    const steps = [DOORS[from], SPINE, DOORS[to], DEPT[to].seats[0]];
+    const ts = steps.map((q, i) => window.setTimeout(() => setP(q), 40 + i * 650));
+    ts.push(window.setTimeout(() => setGone(true), 3300));
+    return () => ts.forEach(clearTimeout);
+  }, [from, to]);
   return (
     <div className="packet" style={{ left: `${p.x}%`, top: `${p.y}%`, opacity: gone ? 0 : 1 }}>
       <span className="num flex items-center gap-[.25cqw] rounded-full font-bold" style={{ fontSize: ".62cqw", padding: ".15cqw .5cqw", background: DEPT[to].color, color: "#04121a", boxShadow: `0 0 1.4cqw ${DEPT[to].color}` }}>
@@ -283,7 +472,7 @@ function RoomPanel({ d, s, width, narrow }: { d: Department; s: State; width: nu
   const idx = WORK_DEPTS.findIndex((x) => x.id === d.id);
   const prev = WORK_DEPTS[idx - 1], next = WORK_DEPTS[idx + 1];
   return (
-    <aside className={cx("glass absolute bottom-3 left-3 z-20 flex flex-col overflow-hidden rounded-2xl fade-in", narrow ? "h-[46%]" : "top-14")} style={{ width }}>
+    <aside className={cx("glass absolute bottom-3 left-3 z-30 flex flex-col overflow-hidden rounded-2xl fade-in", narrow ? "h-[46%]" : "top-14")} style={{ width }}>
       <header className="border-b border-line/80 p-4">
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-center gap-3">
@@ -378,7 +567,7 @@ function Angles({ onClose }: { onClose: () => void }) {
       <div className="relative max-h-full max-w-6xl" onClick={(e) => e.stopPropagation()}>
         <img src="./office/views.webp" alt="المبنى من 4 زوايا" className="max-h-[85vh] w-auto rounded-2xl border border-line" />
         <button className="btn btn-ghost btn-sm glass absolute end-3 top-3" onClick={onClose} aria-label="إغلاق"><X size={15} /></button>
-        <p className="mt-2 text-center text-xs text-muted">المرجع من 4 زوايا. المرحلة الجاية: صور 4K لكل قسم من نفس الزاوية عشان الزووم يبقى أوضح.</p>
+        <p className="mt-2 text-center text-xs text-muted">المبنى من 4 زوايا (صورة مرجعية).</p>
       </div>
     </div>
   );
