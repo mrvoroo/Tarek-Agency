@@ -6,7 +6,7 @@ import { tx } from "../i18n";
 export const DEPARTMENTS: Department[] = [
   {
     id: "exec", order: 1, name: tx("مكتب المدير"), nameEn: "Executive Command", short: tx("الإدارة"),
-    description: tx("المدير (العقل المدبر) بيوزع التاسكات ويراقب كل الإيجنتس. جارفيس بيكلم طارق كل يوم 8 الصبح. المالية جنبهم."),
+    description: tx("المدير (العقل المدبر) بيوزع التاسكات ويراقب كل الإيجنتس. جارفيس بيكلم طارق كل يوم 8 الصبح."),
     color: "#67e8f9", icon: "Crown",
     hotspot: { x: 37.2, y: 9.4, w: 25, h: 21.2 }, label: { x: 64.2, y: 13 }, labelSide: "right",
     seats: [{ x: 49.6, y: 21.4 }, { x: 45.4, y: 23.4 }, { x: 55.6, y: 23.6 }, { x: 52.6, y: 19.2 }],

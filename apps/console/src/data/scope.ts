@@ -31,7 +31,9 @@ export function scoped(s: State): State {
       handoffs: s.handoffs.filter((h) => !hidden.has(h.taskId) && !FIN_AGENTS.includes(h.fromAgent ?? "") && !FIN_AGENTS.includes(h.toAgent ?? "")),
       reviews: s.reviews.filter((r) => r.kind !== "quote" && !FIN_AGENTS.includes(r.preparedBy) && !isMoney(r.title, r.summaryAr, r.contentDe)),
       mails: s.mails.filter((m) => !["invoice", "official"].includes(m.category) && m.routedTo !== "finance" && !isMoney(m.subject, m.summaryAr)),
-      chats: s.chats.filter((c) => !FIN_AGENTS.includes(c.agentId) && !(c.taskId && hidden.has(c.taskId)) && !isMoney(c.text)),
+      // the user's own messages stay visible (else the chat looks dead); everything else with money goes
+      chats: s.chats.filter((c) => !FIN_AGENTS.includes(c.agentId) && !(c.taskId && hidden.has(c.taskId)) && ((c.from === "user" && c.by === s.me) || c.safe || !isMoney(c.text))),
+      integrations: s.integrations.filter((i) => i.id !== "lexware"),
       flags: s.flags.filter((f) => !FIN_AGENTS.includes(f.agentId) && !isMoney(f.reason, f.detail)),
       payslips: [],
       employees: s.employees.map((e) => ({ ...e, grossMonthly: null })),

@@ -1,4 +1,4 @@
-import { AGENTS, logger, type AgentName } from "@agency/shared";
+import { AGENTS, FINANCE_ACTION, logger, type AgentName } from "@agency/shared";
 import { runAgent } from "@agency/agents";
 import type { Ctx } from "./context.js";
 import { buildBriefing } from "./briefing.js";
@@ -57,7 +57,8 @@ export async function reply(ctx: Ctx, who: "tarek" | "ahmad", text: string): Pro
     case "/start": case "/help": return HELP;
     case "/brief": return (await buildBriefing(ctx.brain, who)).text;
     case "/tasks": {
-      const t = await ctx.brain.listTasks({ status: ["queued", "running", "needs_information", "waiting_approval"], limit: 15 });
+      const all = await ctx.brain.listTasks({ status: ["queued", "running", "needs_information", "waiting_approval"], limit: 15 });
+      const t = who === "tarek" ? all : all.filter((x) => x.owner_agent !== "finance" && !FINANCE_ACTION.test(x.type));
       return t.length ? t.map((x) => `• ${x.owner_agent} · ${x.type} · ${x.status}`).join("\n") : "مفيش تاسكات مفتوحة.";
     }
     case "/approvals": {
@@ -73,6 +74,7 @@ export async function reply(ctx: Ctx, who: "tarek" | "ahmad", text: string): Pro
     case "/new": {
       const [agent, type, ...details] = rest;
       if (!AGENTS.includes(agent as AgentName) || !type) return "الشكل: /new web-builder build_site تفاصيل الطلب";
+      if (who !== "tarek" && (agent === "finance" || FINANCE_ACTION.test(type))) return "الحاجات المالية لطارق بس.";
       const t = await ctx.brain.createTask({ owner_agent: agent as AgentName, type, payload: { details: details.join(" ") }, created_by: who, priority: 3 });
       return `تمام ✅ اتعمل تاسك لـ ${agent} (${t.id})`;
     }

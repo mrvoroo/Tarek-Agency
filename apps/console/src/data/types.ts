@@ -175,7 +175,7 @@ export interface Payslip {
   fileName?: string;
 }
 
-export interface ChatMsg { id: string; agentId: string; from: "user" | "agent" | "system"; by?: string; text: string; at: string; taskId?: string }
+export interface ChatMsg { id: string; agentId: string; from: "user" | "agent" | "system"; by?: string; text: string; at: string; taskId?: string; /** refusal note: may name money words, shows no money */ safe?: boolean }
 
 export interface ManagerFlag {
   id: string;

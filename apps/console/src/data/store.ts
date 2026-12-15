@@ -119,18 +119,18 @@ export function sendToAgent(agentId: string, text: string, by: string) {
     const a = agentById(s, agentId);
     if (!a) return;
     const reply = demoReply(s, a, text, by);
-    pushChat(s, { agentId, from: "agent", text: reply.text, taskId: reply.taskId });
+    pushChat(s, { agentId, from: "agent", text: reply.text, taskId: reply.taskId, safe: reply.safe });
   });
 }
 
-function demoReply(full: State, a: Agent, text: string, by: string): { text: string; taskId?: string } {
+function demoReply(full: State, a: Agent, text: string, by: string): { text: string; taskId?: string; safe?: boolean } {
   const t = text.trim();
   const role = full.users.find((u) => u.id === by)?.role;
   const s = scoped(full); // answers only use what this user may see
   const mine = s.tasks.filter((x) => x.agent === a.id && x.stage !== "done");
   const money = isMoney(t) || /spend|صرف|كام صرفنا|how much|wie viel|kosten|cost|فلوس|ميزانية|budget/i.test(t);
-  if (money && !seesSpend(role)) return { text: "الحاجات المالية (صرف، فواتير، أسعار، رواتب) لطارق بس. اسألني عن الشغل نفسه." };
-  if (money && !seesFinance(role) && !/spend|صرف|cost|kosten|budget|ميزانية/i.test(t)) return { text: "الحاجات المالية (فواتير، أسعار، رواتب) لطارق بس." };
+  if (money && !seesSpend(role)) return { text: "دي حاجة مالية، والحاجات المالية لطارق بس. اسألني عن الشغل نفسه.", safe: true };
+  if (money && !seesFinance(role) && !/spend|صرف|cost|kosten|budget|ميزانية/i.test(t)) return { text: "دي حاجة مالية، والحاجات المالية لطارق بس. اسألني عن الشغل نفسه.", safe: true };
   if (a.kind === "planned") return { text: `أنا لسه مش شغال. مستني: ${a.waitingFor}. أول ما أحمد يضيف الـ Skill هبدأ أستلم تاسكات.` };
   if (t.startsWith("/brief") || /وصلت لإيه|عامل إيه|ايه الاخبار|إيه الأخبار|status/i.test(t)) {
     if (a.id === "manager" || a.id === "jarvis") return { text: briefing(s) };

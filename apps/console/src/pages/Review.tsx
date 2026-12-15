@@ -97,10 +97,11 @@ function ReviewDetail({ r, me, reviewerCanSend, demo }: { r: ReviewItem; me: Non
         )}
         {open && canCheck && (
           <div className="space-y-3 rounded-xl border border-line bg-bg/40 p-4">
+            {/\[[^\]\n]{2,80}\]/.test(r.contentDe) && <div className="rounded-lg border border-bad/30 bg-bad/5 px-3 py-2 text-sm text-bad">{tx("النص لسه فيه [خانة فاضية]. عدّلها الأول.")}</div>}
             <input className="input" value={note} onChange={(e) => setNote(e.target.value)} placeholder={tx("ملاحظة (مطلوبة لو هترجّعه أو ترفضه)")} />
             <div className="flex flex-wrap gap-2">
               {(r.status === "pending" || r.status === "changes") && <button className="btn btn-ok" disabled={!allChecked} onClick={() => reviewAction(r.id, "check", me, note)} title={!allChecked ? tx("علّم على كل نقط الـ checklist الأول") : ""}><Check size={16} />{tx("راجعته وتمام")}</button>}
-              {finalOk && r.status !== "approved" && <button className="btn btn-primary" disabled={!allChecked} onClick={() => reviewAction(r.id, "approve", me, note)}><Icon name="BadgeCheck" size={16} />{tx("موافقة نهائية")}</button>}
+              {finalOk && r.status !== "approved" && <button className="btn btn-primary" disabled={!allChecked || /\[[^\]\n]{2,80}\]/.test(r.contentDe)} onClick={() => reviewAction(r.id, "approve", me, note)}><Icon name="BadgeCheck" size={16} />{tx("موافقة نهائية")}</button>}
               {(r.status === "approved" || (finalOk && r.status === "checked")) && <button className="btn btn-primary" onClick={() => reviewAction(r.id, "send", me)}><Send size={16} className="rotate-180" />{tx("ابعت للعميل")}</button>}
               <button className="btn btn-ghost" disabled={!note.trim()} onClick={() => reviewAction(r.id, "changes", me, note)}><CornerUpRight size={16} />{tx("رجّعه بتعديل")}</button>
               <button className="btn btn-bad" disabled={!note.trim()} onClick={() => reviewAction(r.id, "reject", me, note)}><X size={16} />{tx("رفض")}</button>

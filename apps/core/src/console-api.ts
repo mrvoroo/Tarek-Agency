@@ -21,7 +21,10 @@ const SHOT_W = [360, 768, 1280];
 /** Money (invoices, quotes, prices, payroll, tax/bank data): owner only. AI spend: owner + developer (cost control). */
 export const SEES_FINANCE: Role[] = ["owner"];
 export const SEES_SPEND: Role[] = ["owner", "developer"];
-const MONEY = /(\d[\d.,]*\s?(€|eur\b|euro|يورو|\$|usd\b))|\biban\b|\bDE\d{2}[\s\d]{10,}|gehalt|lohnabrechnung|rechnung|angebot\s*(nr|nummer|#)|preis\s*:|umsatzsteuer|steuernummer|steuer-id|finanzamt|فاتورة|فواتير|مرتب|راتب|رواتب|ضريب|عرض سعر|عرض السعر|حساب البنك/i;
+const MONEY = /(\d[\d.,]*\s?(€|eur\b|euro|يورو|\$|usd\b))|\biban\b|\bDE\d{2}[\s\d]{10,}|gehalt|lohnabrechnung|rechnung|angebot\s*(nr|nummer|#)|preis\s*:|umsatzsteuer|steuernummer|steuer-id|finanzamt|فاتورة|فواتير|مرتب|راتب|رواتب|ضريب|عرض سعر|عرض السعر|حساب البنك|[€]\s?\d|\binvoice|\bsalar(y|ies)|payroll|payslip|\bmwst\b|zzgl|\bnetto\b|\bbrutto\b|\d\s?(€|eur\b)\s?(pro|\/)\s?(monat|month)/i;
+/** AI spend wording (manager flags, budget): owner + developer only. */
+const SPEND = /سقف|الصرف|صرف|budget|spend|\$\s?\d|\d\s?\$|\busd\b|kosten|cost/i;
+const isSpend = (...parts: unknown[]) => parts.some((x) => x != null && SPEND.test(typeof x === "string" ? x : JSON.stringify(x)));
 export const isMoney = (...parts: unknown[]) => parts.some((x) => x != null && MONEY.test(typeof x === "string" ? x : JSON.stringify(x)));
 const FINANCE_AGENTS = ["finance"];
 const CAN_INSTRUCT: Role[] = ["owner", "admin", "reviewer", "developer"];
@@ -85,14 +88,14 @@ export function registerConsole(app: FastifyInstance, ctx: Ctx) {
     const ip = req.ip;
     const b = z.object({ email: z.string().email().max(200), password: z.string().min(1).max(200) }).safeParse(req.body);
     if (!b.success) return reply.code(400).send({ error: "الإيميل أو الباسورد مش مظبوط." });
-    const acct = `acct:${b.data.email.toLowerCase()}`, now = Date.now();
+    const acct = `acct:${b.data.email.toLowerCase()}|${ip}`, now = Date.now();
     const recent = (k: string) => (tries.get(k) ?? []).filter((t) => now - t < 900_000);
     if (recent(ip).length >= 10 || recent(acct).length >= 5) return reply.code(429).send({ error: "محاولات كتير. استنى ربع ساعة." });
     const u = await ctx.brain.consoleUserByEmail(b.data.email);
     // always run scrypt, so the response time doesn't tell which emails exist
     const good = await checkPassword(b.data.password, u?.pass_hash ?? DUMMY_HASH);
     if (!u || !u.active || !good) {
-      if (tries.size > 10_000) tries.clear();
+      if (tries.size > 10_000) for (const [k, v] of tries) if (!v.some((t) => now - t < 900_000)) tries.delete(k);
       tries.set(ip, [...recent(ip), now]); tries.set(acct, [...recent(acct), now]);
       log.warn("console login failed", { ip });
       return reply.code(401).send({ error: "الإيميل أو الباسورد مش مظبوط." });
@@ -112,9 +115,19 @@ export function registerConsole(app: FastifyInstance, ctx: Ctx) {
       tasks: money ? tasks : tasks.filter((t) => !FINANCE_AGENTS.includes(t.owner_agent) && !FINANCE_ACTION.test(t.type) && !isMoney(t.payload, (t as { result?: unknown }).result)),
       approvals: money ? approvals : approvals.filter((a) => !FINANCE_ACTION.test(a.action) && !isMoney(a.summary, a.payload)),
       spendByAgent: spend ? spendByAgent : [],
-      flags: money ? flags : flags.filter((f) => !FINANCE_AGENTS.includes(f.agent) && !isMoney(f.reason, f.detail)),
-      snapshot: spend ? snap : Object.fromEntries(Object.entries(snap).filter(([k]) => !/spend|usd|cost|budget/i.test(k))),
+      flags: flags.filter((f) => (spend || !isSpend(f.reason, f.detail)) && (money || (!FINANCE_AGENTS.includes(f.agent) && (isSpend(f.reason, f.detail) || !isMoney(f.reason, f.detail))))),
+      snapshot: spend ? { ...snap } : Object.fromEntries(Object.entries(snap).filter(([k]) => !/spend|usd|cost|budget/i.test(k))) as Partial<typeof snap>,
     };
+    if (!money) {
+      // counts must not reveal hidden finance rows either
+      const hidT = tasks.filter((t) => !vis.tasks.includes(t)), hidA = approvals.filter((a) => !vis.approvals.includes(a));
+      const n = (xs: { status: string }[], st: string[]) => xs.filter((x) => st.includes(x.status)).length;
+      const s = vis.snapshot as Record<string, number>;
+      s.openTasks = Math.max(0, snap.openTasks - n(hidT, ["queued", "running"]));
+      s.failedTasks24h = Math.max(0, snap.failedTasks24h - n(hidT, ["failed"]));
+      s.needsInfo = Math.max(0, snap.needsInfo - n(hidT, ["needs_information"]));
+      s.pendingApprovals = Math.max(0, snap.pendingApprovals - n(hidA, ["pending"]));
+    }
     return { ...vis, deliveries, can: { finance: money, spend }, me: { id: user.id, name: user.name, role: user.role } };
   });
 

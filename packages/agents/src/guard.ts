@@ -32,7 +32,9 @@ export function checkToolUse(
 
   if (toolName === "Bash") {
     const cmd = String(input.command ?? "").trim();
-    if (/[;&|`$<>]/.test(cmd)) return { allow: false, reason: "chained or redirected shell commands are not allowed" };
+    if (/[;&|`$<>\\\r\n\0(){}*?]/.test(cmd)) return { allow: false, reason: "chained or redirected shell commands are not allowed" };
+    // installs only exactly as listed: an extra argument could pull in any package
+    if (/^npm\s+(i|install|ci|add)\b/.test(cmd) && !(rules.bashAllow ?? []).includes(cmd)) return { allow: false, reason: "only a plain npm install / npm ci is allowed" };
     if (!(rules.bashAllow ?? []).some((p) => cmd === p || cmd.startsWith(p + " "))) return { allow: false, reason: `command not on the allow list: ${cmd.slice(0, 60)}` };
   }
   return { allow: true };

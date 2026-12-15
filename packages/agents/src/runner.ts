@@ -10,7 +10,8 @@ import { brainTools } from "./brain-tools.js";
 /** What the agent process may see of the environment: no Telegram/DB/console/Jarvis secrets. */
 function safeEnv(): Record<string, string> {
   const keep = ["PATH", "Path", "HOME", "USERPROFILE", "TMPDIR", "TEMP", "TMP", "LANG", "LC_ALL", "TZ", "SystemRoot", "ComSpec", "APPDATA", "LOCALAPPDATA", "NODE_ENV"];
-  return Object.fromEntries(keep.filter((k) => process.env[k] !== undefined).map((k) => [k, process.env[k] as string]));
+  // npm lifecycle scripts never run inside agent sessions (a package could execute anything)
+  return { ...Object.fromEntries(keep.filter((k) => process.env[k] !== undefined).map((k) => [k, process.env[k] as string])), npm_config_ignore_scripts: "true" };
 }
 
 const log = logger("runner");

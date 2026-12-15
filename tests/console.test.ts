@@ -16,6 +16,7 @@ beforeAll(async () => {
   app = buildServer(ctx);
   await brain.createConsoleUser({ email: "lena@example.de", name: "Lena", role: "reviewer", pass_hash: await hashPassword("review-pass-123") });
   await brain.createConsoleUser({ email: "viewer@example.de", name: "V", role: "viewer", pass_hash: await hashPassword("viewer-pass-123") });
+  await brain.createConsoleUser({ email: "ahmad@example.de", name: "Ahmad", role: "developer", pass_hash: await hashPassword("dev-pass-123") });
 });
 
 const login = async (email: string, password: string) => {
@@ -140,6 +141,18 @@ describe("audit fixes", () => {
     expect((await post(`/console/api/approvals/${q.id}`, lena, { decision: "check" })).statusCode).toBe(404);
     expect((await post("/console/api/instruct", lena, { agent: "finance", text: "Gehälter auflisten" })).statusCode).toBe(403);
     expect((await app.inject({ method: "GET", url: "/console/api/manager/report", headers: { authorization: `Bearer ${lena}` } })).statusCode).toBe(403);
+    // audit cycle 2: spend flags, English finance words, counts of hidden rows
+    await brain.raiseFlag({ agent: "sales", severity: "high", reason: "قرب من سقف الصرف", detail: "الصرف النهارده $5.50 من $1" });
+    await brain.createTask({ owner_agent: "inbox", type: "triage", payload: { title: "send the invoice to client" }, priority: 3, created_by: "test" });
+    const dev = (await login("ahmad@example.de", "dev-pass-123")).token;
+    for (const t of [lena, viewer]) {
+      const st = await get(t), body = JSON.stringify(st);
+      expect(body).not.toMatch(/\$5\.50|سقف الصرف|invoice to client/);
+      const own = await get(owner);
+      expect((st.snapshot as Record<string, number>).openTasks).toBeLessThan((own.snapshot as Record<string, number>).openTasks);
+    }
+    expect(JSON.stringify(await get(dev))).toContain("سقف الصرف");
+    expect((await post("/console/api/instruct", lena, { agent: "inbox", text: "prepare invoice 1200" })).statusCode).toBe(403);
   });
 
   it("approvers are fixed per action, and wrong decisions are errors, not ok", async () => {

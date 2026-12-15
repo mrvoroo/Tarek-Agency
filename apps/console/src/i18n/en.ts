@@ -828,5 +828,7 @@ const d: Record<string, string> = {
   "إيميل، لينك Preview، حملة": "Email, preview link, campaign",
   "الموظفين والإجازات": "Employees and leave",
   "الرواتب وأي حاجة مالية لطارق بس.": "Payroll and anything financial is for Tarek only.",
+  "دي حاجة مالية، والحاجات المالية لطارق بس. اسألني عن الشغل نفسه.": "That is a financial matter, and financial matters are for Tarek only. Ask me about the work itself.",
+  "المدير (العقل المدبر) بيوزع التاسكات ويراقب كل الإيجنتس. جارفيس بيكلم طارق كل يوم 8 الصبح.": "The Manager (the brain) assigns tasks and watches every agent. Jarvis briefs Tarek every day at 8 am.",
 };
 export default d;

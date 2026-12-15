@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Plus } from "lucide-react";
 import { useStore, useMe, set, reset, notify } from "../data/store";
 import { isLive } from "../data/api";
+import { seesSpend } from "../data/scope";
 import { DEPT } from "../data/departments";
 import type { Employee, LeaveRequest, Role } from "../data/types";
 import { Card, DemoNote, Drawer, Empty, Icon, Locked, PageHeader, Stat, Tabs, UserAvatar } from "../components/ui";
@@ -253,10 +254,10 @@ export function Settings() {
               <span><b>{tx("المراجع يقدر يبعت للعميل بنفسه")}</b><span className="mt-1 block text-xs leading-relaxed text-muted">{tx("مقفول دلوقتي: الموظف يراجع وطارق يدي الموافقة الأخيرة. لما يبقى فيه فريق تقدر تفتحها. الفلوس والنشر والقانون هيفضلوا عند طارق دايمًا.")}</span></span>
             </label>
           </Card>
-          <Card title={tx("الميزانية")} icon="Gauge">
+          {seesSpend(me.role) && <Card title={tx("الميزانية")} icon="Gauge">
             <label className="block text-sm"><span className="label">{tx("سقف صرف الـ AI في اليوم ($)")}</span><input type="number" min={1} dir="ltr" className="input mt-1.5 num" disabled={!owner} value={s.settings.dailyBudgetUsd} onChange={(e) => set((st) => { st.settings.dailyBudgetUsd = Number(e.target.value) || 1; })} /></label>
             <p className="mt-2 text-xs text-muted">{tx("نفس")}{" "}<code className="ltr">DAILY_BUDGET_USD</code>{" "}{tx("في السيرفر. لما يتعدّى، الإيجنتس بتقف لحد بكرة والمدير بيبلّغ.")}</p>
-          </Card>
+          </Card>}
           <Card title={tx("وضع التجربة")} icon="FlaskConical">
             <label className="flex items-center gap-3 text-sm"><input type="checkbox" className="size-4 accent-cyan-300" checked={s.settings.simOn} onChange={(e) => set((st) => { st.settings.simOn = e.target.checked; })} />{tx("الإيجنتس يتحركوا لوحدهم (محاكاة)")}</label>
             <label className="mt-3 block text-sm"><span className="label">{tx("سرعة المحاكاة")}</span><input type="range" min={0.5} max={4} step={0.5} className="mt-2 w-full accent-cyan-300" value={s.settings.simSpeed} onChange={(e) => set((st) => { st.settings.simSpeed = Number(e.target.value); })} /></label>
