@@ -27,7 +27,7 @@ export default function LeadForm() {
     if (!d.get("consent")) return fail("Bitte stimmen Sie der Kontaktaufnahme zu.", "consent");
     setErr(null); setState("sending");
     try {
-      const r = await fetch("/api/lead", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: d.get("name"), phone: d.get("phone"), need: d.get("need"), website: d.get("website"), consent: true, source: source.current }) });
+      const r = await fetch(process.env.NEXT_PUBLIC_LEAD_ENDPOINT || "/api/lead", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: d.get("name"), phone: d.get("phone"), need: d.get("need"), website: d.get("website"), consent: true, source: source.current }) });
       const out = await r.json().catch(() => ({}));
       if (!r.ok) return fail(out.error || "Senden fehlgeschlagen. Bitte versuchen Sie es erneut.", out.field);
       track("lead"); setState("done");

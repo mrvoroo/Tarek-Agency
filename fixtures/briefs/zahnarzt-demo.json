@@ -1,0 +1,36 @@
+{
+  "slug": "demo-zahnarzt",
+  "language": "de",
+  "framework": "next-landing",
+  "business": {
+    "name": "Zahnarztpraxis Muster (Demo)",
+    "niche": "Zahnarzt",
+    "city": "Musterstadt",
+    "offer": "Termine für Kontrolle, Zahnreinigung und Schmerzbehandlung",
+    "goal": "Terminanfrage über das Formular",
+    "email": "praxis@example.com"
+  },
+  "colors": { "deep": "#0e2a3b", "accent": "#9be3d4", "glow": "#1f7a8c", "paper": "#f5f7f6", "ink": "#10202b" },
+  "copy": {
+    "title": "Zahnarzt in Musterstadt: Termin online anfragen | Zahnarztpraxis Muster",
+    "description": "Kontrolle, Zahnreinigung oder Schmerzen: Fragen Sie Ihren Termin in der Zahnarztpraxis Muster in Musterstadt einfach online an.",
+    "hero": { "title": "Termin beim Zahnarzt?", "accent": "Einfach online anfragen.", "text": "Kontrolle, Zahnreinigung oder akute Beschwerden: Schreiben Sie uns kurz, wir melden uns mit einem Terminvorschlag.", "cta": "Termin anfragen", "note": "Unverbindlich. Wir melden uns innerhalb der Praxiszeiten." },
+    "pain": { "title": "Kennen Sie das?", "items": [
+      { "title": "Dauernd besetzt", "text": "Sie rufen in der Mittagspause an und erreichen niemanden." },
+      { "title": "Termin verschoben", "text": "Die Kontrolle wird immer wieder auf später verschoben." },
+      { "title": "Unsicherheit", "text": "Sie wissen nicht, ob Ihre Beschwerden dringend sind." }
+    ] },
+    "how": { "title": "So einfach geht's", "steps": [
+      { "title": "Anfrage senden", "text": "Name, Kontakt und Anliegen. Mehr brauchen wir nicht." },
+      { "title": "Rückmeldung erhalten", "text": "Das Praxisteam meldet sich mit einem Terminvorschlag." },
+      { "title": "Termin wahrnehmen", "text": "Sie kommen zum vereinbarten Termin in die Praxis." }
+    ] },
+    "measure": { "title": "Darauf können Sie sich verlassen", "text": "Was Sie bei uns erwarten können:", "items": ["Rückmeldung innerhalb der Praxiszeiten", "Termin nach Ihrer Verfügbarkeit", "Kosten werden vorher besprochen"] },
+    "faq": { "title": "Häufige Fragen", "items": [
+      { "q": "Nehmen Sie neue Patienten auf?", "a": "Schreiben Sie uns kurz. Wir sagen Ihnen offen, wann ein Termin möglich ist." },
+      { "q": "Was mache ich bei starken Schmerzen?", "a": "Rufen Sie bei akuten Schmerzen bitte direkt in der Praxis oder beim zahnärztlichen Notdienst an." },
+      { "q": "Was kostet die Zahnreinigung?", "a": "Die Kosten hängen vom Aufwand und Ihrer Versicherung ab. Wir besprechen sie vor der Behandlung." }
+    ] },
+    "form": { "title": "Termin anfragen", "text": "Hinterlassen Sie Telefonnummer oder E-Mail. Wir melden uns.", "question": "Worum geht es?", "options": ["Kontrolle", "Zahnreinigung", "Beschwerden", "Etwas anderes"], "submit": "Anfrage senden" }
+  }
+}

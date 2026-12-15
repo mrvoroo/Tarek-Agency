@@ -1,0 +1,36 @@
+{
+  "slug": "demo-haustechnik",
+  "language": "de",
+  "framework": "next-landing",
+  "business": {
+    "name": "Muster Haustechnik (Demo)",
+    "niche": "Heizung und Sanitär",
+    "city": "Musterstadt",
+    "offer": "Heizungswartung, Reparatur und Badsanierung",
+    "goal": "Rückrufanfrage",
+    "phone": "+49 30 1234567"
+  },
+  "colors": { "deep": "#1c1410", "accent": "#ffb347", "glow": "#c2410c", "paper": "#f6f3ee", "ink": "#1c1410" },
+  "copy": {
+    "title": "Heizung & Sanitär in Musterstadt | Muster Haustechnik",
+    "description": "Heizung defekt oder Bad geplant? Muster Haustechnik in Musterstadt: Rückruf anfordern und klares Angebot vor Arbeitsbeginn erhalten.",
+    "hero": { "title": "Heizung kaputt?", "accent": "Wir rufen Sie zurück.", "text": "Wartung, Reparatur oder neues Bad in Musterstadt und Umgebung. Sie erhalten ein klares Angebot, bevor wir anfangen.", "cta": "Rückruf anfordern", "note": "Unverbindlich. Sie entscheiden nach dem Gespräch." },
+    "pain": { "title": "Kennen Sie das?", "items": [
+      { "title": "Niemand ruft zurück", "text": "Sie fragen bei mehreren Betrieben an und warten tagelang." },
+      { "title": "Unklare Kosten", "text": "Am Ende ist die Rechnung höher als gedacht." },
+      { "title": "Kalte Wohnung", "text": "Gerade im Winter zählt jeder Tag." }
+    ] },
+    "how": { "title": "So läuft es ab", "steps": [
+      { "title": "Rückruf anfordern", "text": "Kurz beschreiben, worum es geht." },
+      { "title": "Angebot erhalten", "text": "Wir klären Termin und Kosten vorab." },
+      { "title": "Erledigt", "text": "Wir kommen zum vereinbarten Termin." }
+    ] },
+    "measure": { "title": "Darauf können Sie sich verlassen", "text": "Drei Dinge, die Sie selbst prüfen können:", "items": ["Angebot vor Arbeitsbeginn", "Fester Ansprechpartner", "Rechnung wie vereinbart"] },
+    "faq": { "title": "Häufige Fragen", "items": [
+      { "q": "Was kostet ein Einsatz?", "a": "Das hängt vom Auftrag ab. Sie erhalten vorher ein Angebot." },
+      { "q": "Wie schnell kommen Sie?", "a": "Das klären wir im Rückruf. Wir nennen nur Termine, die wir halten können." },
+      { "q": "Wo arbeiten Sie?", "a": "In Musterstadt und im Umkreis. Fragen Sie einfach nach." }
+    ] },
+    "form": { "title": "Rückruf anfordern", "text": "Hinterlassen Sie Ihre Nummer oder E-Mail.", "question": "Worum geht es?", "options": ["Heizung", "Sanitär / Bad", "Etwas anderes"], "submit": "Anfrage senden" }
+  }
+}
