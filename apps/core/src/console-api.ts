@@ -4,7 +4,7 @@ import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
-import { AGENTS, logger, type AgentName, type Approver } from "@agency/shared";
+import { AGENTS, FINANCE_ACTION, logger, requiredApprover, type AgentName, type Approver } from "@agency/shared";
 import type { ConsoleUser } from "@agency/brain";
 import type { Ctx } from "./context.js";
 import { managerCheck, managerReport } from "./manager.js";
@@ -18,6 +18,12 @@ const ROLES: Role[] = ["owner", "admin", "reviewer", "developer", "viewer"];
 const APPROVER_OF: Partial<Record<Role, Approver>> = { owner: "tarek", developer: "ahmad" };
 const CAN_REVIEW: Role[] = ["owner", "admin", "reviewer", "developer"];
 const SHOT_W = [360, 768, 1280];
+/** Money (invoices, quotes, prices, payroll, tax/bank data): owner only. AI spend: owner + developer (cost control). */
+export const SEES_FINANCE: Role[] = ["owner"];
+export const SEES_SPEND: Role[] = ["owner", "developer"];
+const MONEY = /(\d[\d.,]*\s?(€|eur\b|euro|يورو|\$|usd\b))|\biban\b|\bDE\d{2}[\s\d]{10,}|gehalt|lohnabrechnung|rechnung|angebot\s*(nr|nummer|#)|preis\s*:|umsatzsteuer|steuernummer|steuer-id|finanzamt|فاتورة|فواتير|مرتب|راتب|رواتب|ضريب|عرض سعر|عرض السعر|حساب البنك/i;
+export const isMoney = (...parts: unknown[]) => parts.some((x) => x != null && MONEY.test(typeof x === "string" ? x : JSON.stringify(x)));
+const FINANCE_AGENTS = ["finance"];
 const CAN_INSTRUCT: Role[] = ["owner", "admin", "reviewer", "developer"];
 
 export async function hashPassword(pw: string) {
@@ -70,18 +76,28 @@ export function registerConsole(app: FastifyInstance, ctx: Ctx) {
   };
 
   const tries = new Map<string, number[]>();
-  app.get("/console/api/health", async () => ({ ok: true, console: true, mock: ctx.config.mock }));
+  const DUMMY_HASH = "scrypt$" + "0".repeat(32) + "$" + "0".repeat(128);
+  app.get("/console/api/health", async () => ({ ok: true, console: true }));
 
   app.post("/console/api/login", async (req, reply) => {
     await bootstrap;
-    const ip = String(req.headers["x-forwarded-for"] ?? req.ip).split(",")[0].trim();
-    const now = Date.now(), recent = (tries.get(ip) ?? []).filter((t) => now - t < 900_000);
-    if (recent.length >= 10) return reply.code(429).send({ error: "محاولات كتير. استنى ربع ساعة." });
-    tries.set(ip, [...recent, now]);
+    // req.ip honours TRUST_PROXY (Caddy) only; a client-sent X-Forwarded-For is ignored otherwise.
+    const ip = req.ip;
     const b = z.object({ email: z.string().email().max(200), password: z.string().min(1).max(200) }).safeParse(req.body);
     if (!b.success) return reply.code(400).send({ error: "الإيميل أو الباسورد مش مظبوط." });
+    const acct = `acct:${b.data.email.toLowerCase()}`, now = Date.now();
+    const recent = (k: string) => (tries.get(k) ?? []).filter((t) => now - t < 900_000);
+    if (recent(ip).length >= 10 || recent(acct).length >= 5) return reply.code(429).send({ error: "محاولات كتير. استنى ربع ساعة." });
     const u = await ctx.brain.consoleUserByEmail(b.data.email);
-    if (!u || !u.active || !(await checkPassword(b.data.password, u.pass_hash))) return reply.code(401).send({ error: "الإيميل أو الباسورد مش مظبوط." });
+    // always run scrypt, so the response time doesn't tell which emails exist
+    const good = await checkPassword(b.data.password, u?.pass_hash ?? DUMMY_HASH);
+    if (!u || !u.active || !good) {
+      if (tries.size > 10_000) tries.clear();
+      tries.set(ip, [...recent(ip), now]); tries.set(acct, [...recent(acct), now]);
+      log.warn("console login failed", { ip });
+      return reply.code(401).send({ error: "الإيميل أو الباسورد مش مظبوط." });
+    }
+    tries.set(acct, []);
     return { token: signer.issue(u.id), user: { id: u.id, name: u.name, role: u.role, email: u.email } };
   });
 
@@ -90,29 +106,62 @@ export function registerConsole(app: FastifyInstance, ctx: Ctx) {
     await managerCheck(ctx).catch(() => []);
     const [tasks, approvals, spendByAgent, flags, snap, dels] = await Promise.all([ctx.brain.recentTasks(150), ctx.brain.recentApprovals(80), ctx.brain.spendByAgent(1), ctx.brain.openFlags(), ctx.brain.snapshot(), ctx.brain.listDeliveries(50)]);
     const deliveries = dels.map(({ shots, ...d }) => ({ ...d, shots: (shots ?? []).map((f) => Number(path.basename(f, ".jpg"))).filter((w) => SHOT_W.includes(w)) }));
-    return { tasks, approvals, spendByAgent, flags, snapshot: snap, deliveries, me: { id: user.id, name: user.name, role: user.role } };
+    const role = user.role as Role, money = SEES_FINANCE.includes(role), spend = SEES_SPEND.includes(role);
+    // Server-side projection: what a role must not see never leaves the server (hiding it in the UI is not the protection).
+    const vis = {
+      tasks: money ? tasks : tasks.filter((t) => !FINANCE_AGENTS.includes(t.owner_agent) && !FINANCE_ACTION.test(t.type) && !isMoney(t.payload, (t as { result?: unknown }).result)),
+      approvals: money ? approvals : approvals.filter((a) => !FINANCE_ACTION.test(a.action) && !isMoney(a.summary, a.payload)),
+      spendByAgent: spend ? spendByAgent : [],
+      flags: money ? flags : flags.filter((f) => !FINANCE_AGENTS.includes(f.agent) && !isMoney(f.reason, f.detail)),
+      snapshot: spend ? snap : Object.fromEntries(Object.entries(snap).filter(([k]) => !/spend|usd|cost|budget/i.test(k))),
+    };
+    return { ...vis, deliveries, can: { finance: money, spend }, me: { id: user.id, name: user.name, role: user.role } };
   });
 
-  // Review gate: reviewer "check" → owner/developer final "approve" (runs the executor) or "reject".
+  // Review gate: reviewer "check" / "changes" / edits the text → owner/developer final "approve" (runs the executor) or "reject".
+  const STATUS: Record<string, number> = { ok: 200, not_found: 404, wrong_approver: 403, decided: 409, failed: 422 };
   app.post("/console/api/approvals/:id", async (req, reply) => {
     const user = await auth(req, reply); if (!user) return;
     const role = user.role as Role;
-    const b = z.object({ decision: z.enum(["check", "approve", "reject"]), note: z.string().max(1000).optional() }).safeParse(req.body);
+    const b = z.object({ decision: z.enum(["check", "approve", "reject", "changes", "edit"]), note: z.string().trim().max(1000).optional(), text: z.string().max(20_000).optional() }).safeParse(req.body);
     if (!b.success) return reply.code(400).send({ error: "طلب مش مفهوم." });
     const id = String((req.params as { id: string }).id);
     const a = await ctx.brain.getApproval(id);
     if (!a) return reply.code(404).send({ error: "الطلب ده مش موجود." });
-    if (b.data.decision === "check") {
+    // money approvals don't exist for roles that may not see money
+    if (!SEES_FINANCE.includes(role) && (FINANCE_ACTION.test(a.action) || isMoney(a.summary, a.payload))) return reply.code(404).send({ error: "الطلب ده مش موجود." });
+    const { decision, note = "" } = b.data;
+    if (decision === "check" || decision === "changes" || decision === "edit") {
       if (!CAN_REVIEW.includes(role)) return reply.code(403).send({ error: "صلاحيتك مش بتسمح بالمراجعة." });
-      const row = await ctx.brain.markReviewed(id, user.id, b.data.note);
-      return row ? { ok: true, message: "اتراجع." } : reply.code(409).send({ error: "الطلب ده اتقرر قبل كده." });
+      if (a.status !== "pending") return reply.code(409).send({ error: "الطلب ده اتقرر قبل كده." });
+      if (decision === "check") {
+        const row = await ctx.brain.markReviewed(id, user.id, note);
+        return row ? { ok: true, message: "اتراجع." } : reply.code(409).send({ error: "الطلب ده اتقرر قبل كده." });
+      }
+      if (decision === "edit") {
+        if (!b.data.text?.trim()) return reply.code(400).send({ error: "النص فاضي." });
+        await ctx.brain.editApprovalText(id, b.data.text);
+        await ctx.brain.log("console", `${id}: النص اتعدل من ${user.name}`);
+        return { ok: true, message: "النص اتحفظ." };
+      }
+      // changes: close this request and give the work back to the agent that prepared it, with the note
+      if (!note) return reply.code(400).send({ error: "اكتب التعديل المطلوب." });
+      const row = await ctx.brain.decideApproval(id, "rejected", `console:${user.id}`);
+      if (!row) return reply.code(409).send({ error: "الطلب ده اتقرر قبل كده." });
+      const agent = (AGENTS as readonly string[]).includes(a.requested_by) ? (a.requested_by as AgentName) : "client-success";
+      const t = await ctx.brain.createTask({ owner_agent: agent, type: "revise", payload: { title: `تعديل: ${a.summary}`.slice(0, 160), approval_id: id, action: a.action, previous: a.payload, revision_notes: note }, priority: 2, created_by: `console:${user.id}` });
+      await ctx.brain.log("console", `${id}: محتاج تعديل من ${user.name}: ${note.slice(0, 300)}`);
+      return { ok: true, task_id: t.id, message: "رجع للإيجنت بالتعديل." };
     }
     const as = APPROVER_OF[role];
     if (!as) return reply.code(403).send({ error: "الموافقة الأخيرة لطارق (أو أحمد في التقني)." });
-    if (b.data.decision === "approve" && ctx.config.CONSOLE_REQUIRE_REVIEW === "1" && !(a as { reviewed_by?: string | null }).reviewed_by)
+    if (requiredApprover(a.action, a.approver) !== as) return reply.code(403).send({ error: `القرار ده لـ ${requiredApprover(a.action, a.approver) === "tarek" ? "طارق" : "أحمد"}.` });
+    if (decision === "reject" && !note) return reply.code(400).send({ error: "اكتب سبب الرفض." });
+    if (decision === "approve" && ctx.config.CONSOLE_REQUIRE_REVIEW === "1" && !(a as { reviewed_by?: string | null }).reviewed_by)
       return reply.code(409).send({ error: "لازم موظف يراجعه الأول." });
-    const msg = await ctx.approvals.decide(id, b.data.decision === "approve" ? "approved" : "rejected", as);
-    return { ok: true, message: msg };
+    const r = await ctx.approvals.decideResult(id, decision === "approve" ? "approved" : "rejected", as, note);
+    if (!r.ok) return reply.code(STATUS[r.code] ?? 400).send({ error: r.message });
+    return { ok: true, message: r.message };
   });
 
   // Website previews. approve/reject = client-facing decision → Tarek only, recorded as an approved row in `approvals`.
@@ -120,7 +169,7 @@ export function registerConsole(app: FastifyInstance, ctx: Ctx) {
   app.post("/console/api/deliveries/:id", async (req, reply) => {
     const user = await auth(req, reply); if (!user) return;
     const role = user.role as Role;
-    const b = z.object({ decision: z.enum(["approve", "changes", "reject"]), note: z.string().trim().max(2000).optional() }).safeParse(req.body);
+    const b = z.object({ decision: z.enum(["approve", "changes", "reject"]), note: z.string().trim().max(2000).optional(), confirm_warnings: z.boolean().optional() }).safeParse(req.body);
     if (!b.success) return reply.code(400).send({ error: "طلب مش مفهوم." });
     const { decision, note = "" } = b.data;
     if (decision === "changes" ? !CAN_REVIEW.includes(role) : role !== "owner") return reply.code(403).send({ error: "الموافقة والرفض لطارق بس." });
@@ -128,11 +177,27 @@ export function registerConsole(app: FastifyInstance, ctx: Ctx) {
     const id = String((req.params as { id: string }).id);
     const d = await ctx.brain.getDelivery(id);
     if (!d) return reply.code(404).send({ error: "التسليم ده مش موجود." });
-    if (!["qa", "review"].includes(d.stage)) return reply.code(409).send({ error: "التسليم ده اتقرر قبل كده أو لسه بيتبني." });
+    if (d.stage !== "review") return reply.code(409).send({ error: "التسليم ده اتقرر قبل كده أو لسه بيتبني." });
 
     if (decision === "approve") {
+      const checks = ((d as { qa_report?: { checks?: { ok: boolean; level: string; detail: string }[] } }).qa_report?.checks ?? []).filter((c) => !c.ok);
+      if (checks.some((c) => c.level === "fail")) return reply.code(409).send({ error: "فيه أخطاء QA لازم تتصلح الأول. اطلب تعديل." });
+      if (checks.length && !b.data.confirm_warnings) return reply.code(409).send({ error: "فيه ملاحظات QA. أكّد إنك شفتها الأول." });
       const a = await ctx.brain.requestApproval({ action: "approve_delivery", payload: { delivery_id: id, note }, summary: `${id}: موافقة على الموقع من الكونسول`, requested_by: `console:${user.id}`, approver: "tarek" });
-      return { ok: true, message: await ctx.approvals.decide(a.id, "approved", "tarek") };
+      const r = await ctx.approvals.decideResult(a.id, "approved", "tarek");
+      if (!r.ok) return reply.code(STATUS[r.code] ?? 400).send({ error: r.message });
+      // Next step: the email with the link waits for Tarek's "send" in Review (nothing is sent from here).
+      const project = await ctx.brain.getProject(d.project_id);
+      const biz = ((project?.brief ?? {}) as { business?: { name?: string; email?: string } }).business ?? {};
+      const fresh = await ctx.brain.getDelivery(id);
+      const link = fresh?.preview_url && /^https?:/.test(fresh.preview_url) ? fresh.preview_url : null;
+      await ctx.approvals.request({
+        action: "send_client_email", approver: "tarek", requested_by: "client-success", task_id: null,
+        summary: `${id}: إيميل لينك المعاينة لـ ${biz.name ?? "العميل"}`,
+        payload: { client: biz.name ?? null, to: biz.email ?? "", subject: "Ihre Website-Vorschau ist fertig", delivery_id: id,
+          text: `Guten Tag,\n\nIhre neue Website ist als Vorschau fertig. Sie können sie hier ansehen:\n${link ?? "[Preview-Link]"}\n\nBitte schauen Sie sich alles in Ruhe an und geben Sie uns Bescheid, ob Sie Änderungen wünschen.\n\nMit freundlichen Grüßen\nTarek Mahfouz` },
+      });
+      return { ok: true, message: r.message };
     }
     if (decision === "changes") {
       const project = await ctx.brain.getProject(d.project_id);
@@ -146,10 +211,29 @@ export function registerConsole(app: FastifyInstance, ctx: Ctx) {
     return { ok: true };
   });
 
+  // Answer to a NEEDS_INFORMATION task (e.g. the tax number). Money/tax answers are owner only. The task is queued again.
+  app.post("/console/api/tasks/:id/answer", async (req, reply) => {
+    const user = await auth(req, reply); if (!user) return;
+    const role = user.role as Role;
+    if (!["owner", "admin", "developer"].includes(role)) return reply.code(403).send({ error: "مش مسموح." });
+    const b = z.object({ answer: z.string().trim().min(1).max(4000) }).safeParse(req.body);
+    if (!b.success) return reply.code(400).send({ error: "الإجابة فاضية." });
+    const id = String((req.params as { id: string }).id);
+    const t = await ctx.brain.getTask(id);
+    if (!t) return reply.code(404).send({ error: "التاسك ده مش موجود." });
+    if (!SEES_FINANCE.includes(role) && (FINANCE_AGENTS.includes(t.owner_agent) || isMoney(t.payload, (t as { result?: unknown }).result))) return reply.code(403).send({ error: "الحاجات المالية والضريبية لطارق بس." });
+    const row = await ctx.brain.answerTask(id, b.data.answer, user.id);
+    if (!row) return reply.code(409).send({ error: "التاسك ده مش مستني معلومة." });
+    await ctx.brain.log("console", `${id}: ${user.name} كمّل المعلومة الناقصة`);
+    return { ok: true };
+  });
+
   // QA screenshots of a delivery (workspaces/<slug>/qa/<width>.jpg), behind the console login.
   app.get("/console/api/deliveries/:id/shots/:w", async (req, reply) => {
     const user = await auth(req, reply); if (!user) return;
+    if (!CAN_REVIEW.includes(user.role as Role)) return reply.code(403).send({ error: "مش مسموح." });
     const { id, w } = req.params as { id: string; w: string };
+    if (!/^\d{3,4}$/.test(w)) return reply.code(404).send({ error: "مش موجود." });
     const [row] = (await ctx.brain.listDeliveries(200)).filter((x) => x.id === id);
     const width = Number(w);
     if (!row?.slug || !/^[a-z0-9-]{2,60}$/.test(row.slug) || !SHOT_W.includes(width)) return reply.code(404).send({ error: "مش موجود." });
@@ -166,6 +250,7 @@ export function registerConsole(app: FastifyInstance, ctx: Ctx) {
     const b = z.object({ agent: z.string().max(40), text: z.string().trim().min(1).max(2000) }).safeParse(req.body);
     if (!b.success) return reply.code(400).send({ error: "الرسالة فاضية." });
     const agent = (AGENTS as readonly string[]).includes(b.data.agent) ? (b.data.agent as AgentName) : "jarvis";
+    if (!SEES_FINANCE.includes(user.role as Role) && (FINANCE_AGENTS.includes(agent) || isMoney(b.data.text))) return reply.code(403).send({ error: "الحاجات المالية لطارق بس." });
     const t = await ctx.brain.createTask({ owner_agent: agent, type: "instruction", payload: { title: b.data.text.slice(0, 120), details: b.data.text, from: user.id }, priority: 3, created_by: `console:${user.id}` });
     await ctx.brain.addAgentMessage({ agent, sender: user.id, body: b.data.text, task_id: t.id });
     return { ok: true, task_id: t.id };
@@ -173,7 +258,9 @@ export function registerConsole(app: FastifyInstance, ctx: Ctx) {
 
   app.get("/console/api/manager/report", async (req, reply) => {
     const user = await auth(req, reply); if (!user) return;
-    return { text: await managerReport(ctx.brain) };
+    if (!["owner", "admin", "developer"].includes(user.role)) return reply.code(403).send({ error: "مش مسموح." });
+    const text = await managerReport(ctx.brain);
+    return { text: SEES_SPEND.includes(user.role as Role) ? text : text.split("\n").filter((l) => !isMoney(l) && !/صرف|spend|\$/i.test(l)).join("\n") };
   });
   app.post("/console/api/manager/report", async (req, reply) => {
     const user = await auth(req, reply); if (!user) return;

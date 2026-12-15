@@ -78,23 +78,26 @@ describe("website previews", () => {
     const viewer = (await login("viewer@example.de", "viewer-pass-123")).token;
     const p = await brain.createProject({ type: "landing_page", brief: { slug: "test-praxis", business: { name: "Praxis Test" } } });
     const d1 = await brain.createDelivery(p.id), d2 = await brain.createDelivery(p.id), d3 = await brain.createDelivery(p.id);
-    for (const d of [d1, d2, d3]) await brain.updateDelivery(d, { stage: "qa", qa_status: "HUMAN_REVIEW", qa_report: { status: "HUMAN_REVIEW", checks: [{ id: "h1", ok: true, level: "fail", detail: "1 h1" }], screenshots: ["/x/qa/1280.jpg", "/x/qa/360.jpg"] } });
+    for (const d of [d1, d2, d3]) await brain.updateDelivery(d, { stage: "review", qa_status: "HUMAN_REVIEW", qa_report: { status: "HUMAN_REVIEW", checks: [{ id: "h1", ok: true, level: "fail", detail: "1 h1" }, { id: "placeholders-impressum-", ok: false, level: "warn", detail: "28 placeholders" }], screenshots: ["/x/qa/1280.jpg", "/x/qa/360.jpg"] } });
 
     const st = (await app.inject({ method: "GET", url: "/console/api/state", headers: { authorization: `Bearer ${owner}` } })).json() as { deliveries: { id: string; client: string; slug: string; shots: number[]; checks: unknown[] }[] };
     const row = st.deliveries.find((x) => x.id === d1)!;
     expect(row).toMatchObject({ client: "Praxis Test", slug: "test-praxis", shots: [1280, 360] });
-    expect(row.checks).toHaveLength(1);
+    expect(row.checks).toHaveLength(2);
 
     expect((await post(`/console/api/deliveries/${d1}`, viewer, { decision: "changes", note: "x" })).statusCode).toBe(403);
     expect((await post(`/console/api/deliveries/${d1}`, lena, { decision: "approve" })).statusCode).toBe(403); // client-facing: Tarek only
     expect((await post(`/console/api/deliveries/${d1}`, lena, { decision: "reject", note: "nein" })).statusCode).toBe(403);
     expect((await post(`/console/api/deliveries/${d1}`, owner, { decision: "reject" })).statusCode).toBe(400); // reason required
 
-    expect((await post(`/console/api/deliveries/${d1}`, owner, { decision: "approve" })).statusCode).toBe(200);
+    expect((await post(`/console/api/deliveries/${d1}`, owner, { decision: "approve" })).statusCode).toBe(409); // QA warnings must be confirmed
+    expect((await post(`/console/api/deliveries/${d1}`, owner, { decision: "approve", confirm_warnings: true })).statusCode).toBe(200);
     expect((await brain.getDelivery(d1))?.stage).toBe("approved");
+    const mail = await brain.db.query<{ status: string; approver: string }>(`SELECT status, approver FROM approvals WHERE action='send_client_email' AND payload->>'delivery_id'=$1`, [d1]);
+    expect(mail[0]).toMatchObject({ status: "pending", approver: "tarek" }); // the link email waits for Tarek's "send"
     const ap = await brain.db.query<{ status: string; decided_by: string }>(`SELECT status, decided_by FROM approvals WHERE action='approve_delivery' AND payload->>'delivery_id'=$1`, [d1]);
     expect(ap[0]).toMatchObject({ status: "executed", decided_by: "tarek" });
-    expect((await post(`/console/api/deliveries/${d1}`, owner, { decision: "approve" })).statusCode).toBe(409); // decided once
+    expect((await post(`/console/api/deliveries/${d1}`, owner, { decision: "approve", confirm_warnings: true })).statusCode).toBe(409); // decided once
 
     const ch = await post(`/console/api/deliveries/${d2}`, lena, { decision: "changes", note: "Hero-Bild heller" });
     expect(ch.statusCode).toBe(200);
@@ -107,6 +110,72 @@ describe("website previews", () => {
     expect((await brain.getDelivery(d3))?.stage).toBe("rejected");
     expect((await app.inject({ method: "GET", url: `/console/api/deliveries/${d3}/shots/999`, headers: { authorization: `Bearer ${owner}` } })).statusCode).toBe(404);
     expect((await app.inject({ method: "GET", url: `/console/api/deliveries/${d3}/shots/1280` })).statusCode).toBe(401);
+  });
+});
+
+describe("audit fixes", () => {
+  it("jarvis tools can't be reached without the secret, whatever the URL spelling", async () => {
+    for (const url of ["/jarvis/tools/list_approvals", "/%6Aarvis/tools/list_approvals", "/j%61rvis/tools/decide", "/JARVIS/tools/numbers"]) {
+      const r = await app.inject({ method: "POST", url, payload: {} });
+      expect([401, 404]).toContain(r.statusCode);
+    }
+  });
+
+  it("reviewers and viewers get no money from the server", async () => {
+    await brain.createTask({ owner_agent: "finance", type: "invoice_draft", payload: { title: "Rechnung", amount_eur: 2490, iban: "DE89370400440532013000" }, priority: 3, created_by: "test" });
+    await brain.createTask({ owner_agent: "inbox", type: "triage", payload: { title: "Gehalt Lena 3.200 EUR" }, priority: 3, created_by: "test" });
+    await brain.createTask({ owner_agent: "web-builder", type: "build_site", payload: { title: "Landing Page Physio" }, priority: 3, created_by: "test" });
+    const q = await brain.requestApproval({ action: "send_quote", payload: { text: "Angebot 2.490 EUR netto" }, summary: "عرض سعر", requested_by: "sales", approver: "tarek" });
+    const get = async (t?: string) => (await app.inject({ method: "GET", url: "/console/api/state", headers: { authorization: `Bearer ${t}` } })).json() as Record<string, unknown>;
+    const owner = (await login("owner@example.de", "owner-pass-123")).token;
+    const lena = (await login("lena@example.de", "review-pass-123")).token;
+    const viewer = (await login("viewer@example.de", "viewer-pass-123")).token;
+    expect(JSON.stringify(await get(owner))).toContain("2490");
+    for (const t of [lena, viewer]) {
+      const body = JSON.stringify(await get(t));
+      expect(body).not.toMatch(/2490|2\.490|DE89|Gehalt|Rechnung|spendToday|spend30d/);
+      expect(body).toContain("Landing Page Physio");
+      expect((await get(t)).spendByAgent).toEqual([]);
+    }
+    expect((await post(`/console/api/approvals/${q.id}`, lena, { decision: "check" })).statusCode).toBe(404);
+    expect((await post("/console/api/instruct", lena, { agent: "finance", text: "Gehälter auflisten" })).statusCode).toBe(403);
+    expect((await app.inject({ method: "GET", url: "/console/api/manager/report", headers: { authorization: `Bearer ${lena}` } })).statusCode).toBe(403);
+  });
+
+  it("approvers are fixed per action, and wrong decisions are errors, not ok", async () => {
+    const a = await brain.requestApproval({ action: "approve_delivery", payload: { delivery_id: "DEL-X" }, summary: "x", requested_by: "web-builder", approver: "ahmad" });
+    expect(a.approver).toBe("tarek"); // an agent can't route a client decision to Ahmad
+    const dev = await brain.createConsoleUser({ email: "dev@example.de", name: "Ahmad", role: "developer", pass_hash: await hashPassword("dev-pass-1234") });
+    expect(dev).toBeTruthy();
+    const ahmad = (await login("dev@example.de", "dev-pass-1234")).token;
+    expect((await post(`/console/api/approvals/${a.id}`, ahmad, { decision: "approve" })).statusCode).toBe(403);
+    expect((await post(`/console/api/approvals/${a.id}`, ahmad, { decision: "reject", note: "x" })).statusCode).toBe(403);
+  });
+
+  it("publish_preview only copies the slug's own build", async () => {
+    const a = await brain.requestApproval({ action: "publish_preview", payload: { slug: "evil-x", build_dir: "/etc" }, summary: "x", requested_by: "qa-delivery", approver: "ahmad" });
+    const r = await ctx.approvals.decideResult(a.id, "approved", "ahmad");
+    expect(r.ok).toBe(false);
+    expect((await brain.getApproval(a.id))?.status).toBe("failed");
+  });
+
+  it("reviewer can send work back with a note, edits are stored, missing info can be answered", async () => {
+    const owner = (await login("owner@example.de", "owner-pass-123")).token;
+    const lena = (await login("lena@example.de", "review-pass-123")).token;
+    const a = await brain.requestApproval({ action: "send_client_email", payload: { to: "kunde@example.de", text: "Guten Tag" }, summary: "Mail", requested_by: "client-success", approver: "tarek" });
+    expect((await post(`/console/api/approvals/${a.id}`, lena, { decision: "edit", text: "Guten Tag, Herr Muster" })).statusCode).toBe(200);
+    expect((await brain.getApproval(a.id))?.payload.text).toBe("Guten Tag, Herr Muster");
+    expect((await post(`/console/api/approvals/${a.id}`, lena, { decision: "changes" })).statusCode).toBe(400);
+    const ch = await post(`/console/api/approvals/${a.id}`, lena, { decision: "changes", note: "Bitte kürzer" });
+    expect(ch.statusCode).toBe(200);
+    expect((await brain.getTask((ch.json() as { task_id: string }).task_id))?.owner_agent).toBe("client-success");
+    expect((await post(`/console/api/approvals/${a.id}`, owner, { decision: "approve" })).statusCode).toBe(409);
+
+    const t = await brain.createTask({ owner_agent: "web-builder", type: "build_site", payload: { title: "Site" }, priority: 3, created_by: "test" });
+    await brain.finishTask(t.id, "needs_information", { missing: ["Logo"] });
+    expect((await post(`/console/api/tasks/${t.id}/answer`, lena, { answer: "x" })).statusCode).toBe(403);
+    expect((await post(`/console/api/tasks/${t.id}/answer`, owner, { answer: "Logo kommt per Mail" })).statusCode).toBe(200);
+    expect(await brain.getTask(t.id)).toMatchObject({ status: "queued" });
   });
 });
 

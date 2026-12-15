@@ -2,7 +2,9 @@ import { useState } from "react";
 import { Card, Icon, PageHeader } from "../components/ui";
 import { cx } from "../lib/format";
 import { href } from "../lib/router";
-import { tx } from "../i18n";
+import { tx, lang } from "../i18n";
+import { useMe } from "../data/store";
+import { seesFinance } from "../data/scope";
 
 // The admin's manual. Screenshots are taken from this console by scripts/guide-shots.mjs (npm run shots).
 const STEPS: { title: string; why: string; do: string[]; tip?: string; img: string; link: string; icon: string }[] = [
@@ -22,15 +24,19 @@ const STEPS: { title: string; why: string; do: string[]; tip?: string; img: stri
     do: [tx("على الشمال: قايمة الإيجنتس والتاسكات بتاعة القسم."), tx("تحت: القسم اللي قبله واللي بعده في خط الشغل."), tx("«تاب القسم» يفتحلك لوحة التاسكات كاملة.")] },
   { title: tx("كلّم أي إيجنت وادّيله أمر"), icon: "MessageCircle", img: "05-agent-chat", link: "chat",
     why: tx("تقدر تسأل أي إيجنت «وصلت لإيه؟» أو تقوله يعمل حاجة. أي أمر بيتحول لتاسك متسجل."),
-    do: [tx("دوس على الإيجنت في المكتب أو في أي قايمة."), tx("اكتب بالعربي العادي، أو دوس على زرار من الأزرار الجاهزة."), tx("جارفيس (البوت) بيفهم: /brief و /tasks و /approvals و /spend، وأي طلب تاني بيحوله للقسم الصح.")],
+    do: [tx("دوس على الإيجنت في المكتب أو في أي قايمة."), tx("اكتب بالعربي العادي، أو دوس على زرار من الأزرار الجاهزة."), tx("جارفيس (البوت) بيفهم: /brief و /tasks و /approvals، وأي طلب تاني بيحوله للقسم الصح.")],
     tip: tx("الإيجنت مش هيبعت حاجة لعميل لوحده أبدًا، حتى لو قلتله. لازم تعدي على المراجعة.") },
   { title: tx("اعمل تاسك جديد"), icon: "SquarePlus", img: "06-new-task", link: "tasks",
     why: tx("لما عميل يطلب حاجة، أو عندك فكرة لشغل."),
     do: [tx("من «كل التاسكات» أو من تاب أي قسم دوس «تاسك جديد»."), tx("اكتب المطلوب ببساطة واختار النوع: Landing Page كاملة، حملة إعلانات، أو تاسك في قسم واحد."), tx("دوس «ابعت للمدير». المدير يوزعه على الإيجنت الفاضي.")] },
   { title: tx("راجع ووافق قبل ما يروح للعميل"), icon: "ShieldCheck", img: "07-review", link: "review",
-    why: tx("دي أهم شاشة للموظفين. أي حاجة رايحة لعميل (إيميل، لينك، حملة، عرض سعر) بتقف هنا."),
+    why: tx("دي أهم شاشة للموظفين. أي حاجة رايحة لعميل (إيميل، لينك، حملة) بتقف هنا."),
     do: [tx("اختار حاجة من القايمة واقرا ملخص الإيجنت."), tx("اقرا النص الألماني. لو فيه غلط دوس «عدّل النص»."), tx("علّم على كل نقطة في الـ checklist."), tx("دوس «راجعته وتمام». لو فيها فلوس أو نشر، طارق هيدي الموافقة الأخيرة ويبعت."), tx("لو مش مظبوطة: اكتب ملاحظة ودوس «رجّعه بتعديل»، وهترجع للقسم اللي عملها.")],
     tip: tx("مفيش أي حاجة بتتبعت من غير ضغطة بشرية. ده مكتوب في الكود نفسه، مش بس في الشاشة.") },
+  { title: tx("عاين الموقع ووافق أو اطلب تعديل"), icon: "MonitorPlay", img: "13-previews", link: "previews",
+    why: tx("كل موقع الإيجنتس خلصوه بيستناك هنا قبل ما العميل يشوفه."),
+    do: [tx("افتح «معاينة المواقع» واختار الموقع."), tx("بص عليه على الكمبيوتر والتابلت والموبايل."), tx("اقرا نتيجة الـ QA. لو فيه ملاحظات علّم إنك شفتها."), tx("دوس «موافقة» أو «طلب تعديل» بملاحظة أو «رفض كلي» بالسبب.")],
+    tip: tx("بعد الموافقة، إيميل اللينك بيستنى «ابعت» منك في المراجعة. مفيش حاجة بتتبعت لوحدها.") },
   { title: tx("الإيميل"), icon: "Mail", img: "08-mail", link: "mail",
     why: tx("كل الإيميلات بتدخل هنا متصنفة: عميل محتمل، عميل، فاتورة، رسمي. الإيميل إيجنت بيكتب ملخص ورد."),
     do: [tx("افتح الإيميل واقرا الملخص بالعربي."), tx("لو فيه رد جاهز راجعه، أو دوس «اطلب Draft»."), tx("دوس «ابعت للمراجعة». بعد الموافقة يتبعت من Gmail.")],
@@ -52,6 +58,8 @@ const STEPS: { title: string; why: string; do: string[]; tip?: string; img: stri
 
 export default function Guide() {
   const [open, setOpen] = useState(0);
+  const fin = seesFinance(useMe()?.role);
+  const steps = fin ? STEPS : STEPS.map((x) => x.img !== "10-hr" ? x : { ...x, title: tx("الموظفين والإجازات"), do: x.do.slice(0, 2), tip: tx("الرواتب وأي حاجة مالية لطارق بس.") });
   return (
     <>
       <PageHeader title={tx("دليل التشغيل")} icon="BookOpenCheck" sub={tx("الخطوات دي بالترتيب. لو مشيت عليها هتعرف تشغّل الوكالة كلها لوحدك. كل خطوة فيها صورة من الشاشة الحقيقية ولينك يوديك عليها.")} />
@@ -63,7 +71,7 @@ export default function Guide() {
         </div>
       </Card>
       <ol className="space-y-3">
-        {STEPS.map((s, i) => (
+        {steps.map((s, i) => (
           <li key={s.title} className={cx("card overflow-hidden transition", open === i && "border-accent/40")}>
             <button className="flex w-full items-center gap-4 px-5 py-4 text-start" onClick={() => setOpen(open === i ? -1 : i)} aria-expanded={open === i}>
               <span className={cx("num grid size-9 shrink-0 place-items-center rounded-full text-sm font-bold", open === i ? "bg-accent text-[#04202a]" : "bg-raise text-soft")}>{i + 1}</span>
@@ -80,7 +88,7 @@ export default function Guide() {
                   <a href={href(s.link)} className="btn btn-primary mt-4">{tx("افتح الشاشة دي")}<Icon name="ArrowLeft" size={15} /></a>
                 </div>
                 <a href={href(s.link)} className="group block overflow-hidden rounded-xl border border-line bg-bg">
-                  <img src={`./guide/${s.img}.webp`} alt={tx("صورة: {0}", [s.title])} loading="lazy" className="w-full transition group-hover:scale-[1.01]" onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }} />
+                  <img src={`./guide/${lang}/${s.img}.webp`} alt={tx("صورة: {0}", [s.title])} loading="lazy" className="w-full transition group-hover:scale-[1.01]" onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }} />
                 </a>
               </div>
             )}

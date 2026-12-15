@@ -77,10 +77,11 @@ export function StageBadge({ stage }: { stage: TaskStage }) {
 const RSTATUS: Record<ReviewStatus, { t: string; c: string }> = {
   pending: { t: tx("مستني مراجعة"), c: "#fbbf24" }, checked: { t: tx("اتراجع · مستني طارق"), c: "#67e8f9" }, changes: { t: tx("رجع للتعديل"), c: "#fb923c" },
   approved: { t: tx("اتوافق · جاهز يتبعت"), c: "#34d399" }, rejected: { t: tx("اترفض"), c: "#fb7185" }, sent: { t: tx("اتبعت للعميل"), c: "#34d399" },
+  failed: { t: tx("اتوافق بس التنفيذ فشل"), c: "#fb7185" },
 };
-export const reviewInfo = (s: ReviewStatus) => RSTATUS[s];
+export const reviewInfo = (s: ReviewStatus) => RSTATUS[s] ?? RSTATUS.pending;
 export function ReviewBadge({ status }: { status: ReviewStatus }) {
-  const s = RSTATUS[status];
+  const s = RSTATUS[status] ?? { t: String(status), c: "#94a3b8" };
   return <span className="chip" style={{ color: s.c, background: s.c + "14", borderColor: s.c + "33" }}>{s.t}</span>;
 }
 

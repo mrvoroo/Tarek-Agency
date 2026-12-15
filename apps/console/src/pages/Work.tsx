@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ArrowLeft, Plus } from "lucide-react";
-import { useStore, useMe, createTask, set, nowIso } from "../data/store";
+import { useStore, useMe, createTask, set, nowIso, get, liveHooks, notify } from "../data/store";
 import { DEPT, WORK_DEPTS } from "../data/departments";
 import type { DeptId, Task, TaskStage } from "../data/types";
 import { AgentAvatar, Card, Drawer, Empty, Icon, PageHeader, Progress, StageBadge, StatusBadge, Tabs } from "../components/ui";
@@ -221,7 +221,12 @@ function TaskDetail({ t }: { t: Task }) {
           <div className="font-semibold text-warn">{tx("التاسك واقف: ناقص معلومة")}</div>
           <p className="mt-1 text-sm text-soft">{t.needs}</p>
           {can(me?.role, "tasks.create") && <div className="mt-3 flex gap-2"><input className="input" value={info} onChange={(e) => setInfo(e.target.value)} placeholder={tx("اكتب المعلومة هنا")} />
-            <button className="btn btn-primary" disabled={!info.trim()} onClick={() => set((s) => { const x = s.tasks.find((y) => y.id === t.id)!; x.history.push({ at: nowIso(), dept: x.dept, agent: me!.id, note: tx("معلومة اتضافت: {0}", [info]) }); x.needs = undefined; x.stage = "queued"; })}>{tx("كمّل")}</button></div>}
+            <button className="btn btn-primary" disabled={!info.trim()} onClick={() => {
+              if (get().mode === "live" && liveHooks.answer) { void liveHooks.answer(t.id, info).then(() => { notify("اتسجلت والتاسك رجع يشتغل.", "ok"); setInfo(""); }).catch((e: Error) => notify(e.message, "bad")); return; }
+              // the answer itself is not kept in the visible history (it may be a tax number or bank data)
+              set((s) => { const x = s.tasks.find((y) => y.id === t.id)!; x.history.push({ at: nowIso(), dept: x.dept, agent: me!.id, note: tx("المعلومة الناقصة اتضافت") }); x.needs = undefined; x.stage = "queued"; });
+              setInfo(""); notify("اتسجلت والتاسك رجع يشتغل.", "ok");
+            }}>{tx("كمّل")}</button></div>}
         </div>
       )}
       <div>

@@ -3,7 +3,8 @@ import { useMe, simStep, useStore } from "./data/store";
 import { detectLive, pull } from "./data/api";
 import { useRoute } from "./lib/router";
 import { can, type Perm } from "./lib/perm";
-import { Shell } from "./components/Shell";
+import { Shell, Toasts } from "./components/Shell";
+import { Component, type ReactNode } from "react";
 import { Empty, Locked } from "./components/ui";
 import Login from "./pages/Login";
 import Dashboard from "./pages/Dashboard";
@@ -55,10 +56,29 @@ export default function App() {
   const r = ROUTES[key];
   useEffect(() => { document.title = `${r?.title ?? tx("غرفة التحكم")} · Tarek Agency`; }, [r]);
 
-  if (!me) return <Login live={live} />;
+  if (!me) return <><Login live={live} /><Toasts /></>;
   return (
     <Shell>
-      {!r ? <Empty icon="SearchX" title={tx("الصفحة دي مش موجودة")} /> : can(me.role, r.perm) ? r.el() : <Locked what={r.title} />}
+      <Boundary key={key}>{!r ? <Empty icon="SearchX" title={tx("الصفحة دي مش موجودة")} /> : can(me.role, r.perm) ? r.el() : <Locked what={r.title} />}</Boundary>
+      <Toasts />
     </Shell>
   );
+}
+
+/** One broken screen must never blank the whole console. */
+class Boundary extends Component<{ children: ReactNode }, { err: string | null }> {
+  state = { err: null as string | null };
+  static getDerivedStateFromError(e: unknown) { return { err: e instanceof Error ? e.message : String(e) }; }
+  componentDidCatch(e: unknown) { console.error("screen crashed", e); }
+  render() {
+    if (!this.state.err) return this.props.children;
+    return (
+      <div className="card-flat mx-auto mt-10 max-w-lg p-6 text-center">
+        <div className="text-lg font-semibold">{tx("الصفحة دي وقعت")}</div>
+        <p className="mt-2 text-sm text-muted">{tx("باقي السيستم شغال. جرّب تفتحها تاني، ولو اتكررت ابعت لأحمد.")}</p>
+        <p className="ltr mt-2 text-xs text-muted">{this.state.err}</p>
+        <button className="btn btn-primary mt-4" onClick={() => this.setState({ err: null })}>{tx("جرّب تاني")}</button>
+      </div>
+    );
+  }
 }

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { AgentName, Approval, Approver, Task, TaskStatus } from "@agency/shared";
+import { requiredApprover, type AgentName, type Approval, type Approver, type Task, type TaskStatus } from "@agency/shared";
 import type { Db } from "./db.js";
 
 const id = (p: string) => `${p}_${randomUUID().replace(/-/g, "").slice(0, 12)}`;
@@ -68,6 +68,14 @@ export class Brain {
     await this.db.query(`UPDATE tasks SET status='queued', updated_at=now() WHERE id=$1`, [taskId]);
   }
 
+  /** A human answered a NEEDS_INFORMATION task: store the answer in the payload and queue it again. */
+  async answerTask(taskId: string, answer: string, by: string) {
+    const rows = await this.db.query<Task>(
+      `UPDATE tasks SET payload = payload || jsonb_build_object('answer', $2::text, 'answered_by', $3::text), status='queued', updated_at=now()
+       WHERE id=$1 AND status='needs_information' RETURNING *`, [taskId, answer, by]);
+    return rows[0] ?? null;
+  }
+
   async getTask(taskId: string) {
     return (await this.db.query<Task>(`SELECT * FROM tasks WHERE id=$1`, [taskId]))[0] ?? null;
   }
@@ -88,9 +96,15 @@ export class Brain {
     const [row] = await this.db.query<Approval>(
       `INSERT INTO approvals (id, action, payload, summary, requested_by, approver, task_id)
        VALUES ($1,$2,$3::jsonb,$4,$5,$6,$7) RETURNING *`,
-      [id("apr"), a.action, j(a.payload), a.summary, a.requested_by, a.approver, a.task_id ?? null],
+      [id("apr"), a.action, j(a.payload), a.summary, a.requested_by, requiredApprover(a.action, a.approver), a.task_id ?? null],
     );
     return row;
+  }
+
+  /** Reviewer edited the client text before the final yes. Only while pending. */
+  async editApprovalText(approvalId: string, text: string) {
+    const rows = await this.db.query<Approval>(`UPDATE approvals SET payload = payload || jsonb_build_object('text', $2::text) WHERE id=$1 AND status='pending' RETURNING *`, [approvalId, text]);
+    return rows[0] ?? null;
   }
 
   /** Returns the approval only if it was still pending (prevents double execution from two button presses). */

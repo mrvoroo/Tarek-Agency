@@ -9,7 +9,7 @@ const log = logger("bot");
 export interface TgUpdate {
   update_id: number;
   message?: { message_id: number; chat: { id: number }; text?: string };
-  callback_query?: { id: string; data?: string; message?: { message_id: number; chat: { id: number } } };
+  callback_query?: { id: string; data?: string; from?: { id: number }; message?: { message_id: number; chat: { id: number } } };
 }
 
 const HELP = [
@@ -27,7 +27,9 @@ const HELP = [
 export async function handleUpdate(ctx: Ctx, u: TgUpdate): Promise<void> {
   if (u.callback_query) {
     const cq = u.callback_query, chatId = cq.message?.chat.id ?? 0;
+    // the person who pressed must be the approver themselves (protects against group chats), not just the chat
     const who = ctx.notifier.whoIs(chatId);
+    if (who && cq.from && ctx.notifier.whoIs(cq.from.id) !== who) { await ctx.notifier.answerCallback(cq.id, "مش مسموح"); return; }
     const [kind, yesNo, id] = (cq.data ?? "").split(":");
     if (!who || kind !== "apr" || !id) { await ctx.notifier.answerCallback(cq.id, "مش مسموح"); return; }
     const msg = await ctx.approvals.decide(id, yesNo === "yes" ? "approved" : "rejected", who);

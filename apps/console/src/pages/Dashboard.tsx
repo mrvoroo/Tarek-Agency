@@ -6,6 +6,7 @@ import { openAgent } from "../components/AgentChat";
 import { ago, cx } from "../lib/format";
 import { go, href } from "../lib/router";
 import { ROLE_INFO } from "../lib/perm";
+import { seesSpend } from "../data/scope";
 import { tx } from "../i18n";
 
 export default function Dashboard() {
@@ -28,12 +29,12 @@ export default function Dashboard() {
 
       {s.mode === "demo" && <div className="mb-5"><DemoNote>{tx("أنت في")}{" "}<b>{tx("وضع التجربة")}</b>{tx(": البيانات تجريبية والإيجنتس بيتحركوا لوحدهم عشان تشوف السيستم شغال. مفيش أي إيميل أو حاجة بتتبعت لعميل. لما الـ Keys تيجي، نفس الشاشات دي هتعرض الشغل الحقيقي.")}</DemoNote></div>}
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+      <div className={cx("grid grid-cols-2 gap-3", seesSpend(me.role) ? "lg:grid-cols-5" : "lg:grid-cols-4")}>
         <Stat label={tx("تاسكات مفتوحة")} value={open.length} hint={tx("{0} شغالين دلوقتي", [s.tasks.filter((t) => t.stage === "running").length])} icon="ListChecks" onClick={() => go("tasks")} />
         <Stat label={tx("خلص النهارده")} value={done.length} hint={tx("بعد الجودة والمراجعة")} icon="CircleCheckBig" tone="ok" onClick={() => go("tasks")} />
         <Stat label={tx("مستني مراجعة بشرية")} value={rev.length} hint={tx("قبل ما يروح للعميل")} icon="ShieldCheck" tone="violet" onClick={() => go("review")} />
         <Stat label={tx("إيجنتس شغالين")} value={`${working}/${s.agents.filter((a) => a.kind !== "planned").length}`} hint={tx("{0} لسه هيتضافوا", [s.agents.filter((a) => a.kind === "planned").length])} icon="Bot" onClick={() => go("office")} />
-        <Stat label={tx("صرف الـ AI النهارده")} value={`$${s.agents.reduce((n, a) => n + a.costTodayUsd, 0).toFixed(2)}`} hint={tx("السقف ${0} في اليوم", [s.settings.dailyBudgetUsd])} icon="Gauge" tone="warn" />
+        {seesSpend(me.role) && <Stat label={tx("صرف الـ AI النهارده")} value={`$${s.agents.reduce((n, a) => n + a.costTodayUsd, 0).toFixed(2)}`} hint={tx("السقف ${0} في اليوم", [s.settings.dailyBudgetUsd])} icon="Gauge" tone="warn" />}
       </div>
 
       <div className="mt-5 grid gap-5 xl:grid-cols-3">

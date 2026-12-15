@@ -7,7 +7,7 @@ export type Lang = "en" | "de" | "ar";
 export const LANGS: { id: Lang; label: string; short: string }[] = [
   { id: "en", label: "English", short: "EN" },
   { id: "de", label: "Deutsch", short: "DE" },
-  { id: "ar", label: "العربية", short: "ع" },
+  { id: "ar", label: "العربية", short: "AR" },
 ];
 const KEY = "console-lang";
 

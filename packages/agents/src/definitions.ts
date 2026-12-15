@@ -29,7 +29,7 @@ export const DEFINITIONS: Record<AgentName, AgentDefinition> = {
   sales: { name: "sales", tier: "work", tools: [...WRITE, "WebFetch"], maxTurns: 20, maxBudgetUsd: 0.5 },
   "web-builder": {
     name: "web-builder", tier: "work", tools: [...WRITE, "Bash"], maxTurns: 60, maxBudgetUsd: 2,
-    bashAllow: ["npm install", "npm ci", "npm run build", "npm run lint", "npx tsc", "npx next build", "node --version", "ls", "dir"],
+    bashAllow: ["npm install", "npm ci", "npm run build", "npm run lint", "npx tsc --noEmit", "npx next build", "node --version", "ls", "dir"],
   },
   marketing: { name: "marketing", tier: "work", tools: [...WRITE, "WebFetch"], maxTurns: 30, maxBudgetUsd: 1 },
   "qa-delivery": { name: "qa-delivery", tier: "review", tools: READ, maxTurns: 10, maxBudgetUsd: 0.5 },

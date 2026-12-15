@@ -80,6 +80,7 @@ export interface Task {
   needs?: string;         // NEEDS_INFORMATION: what is missing
   history: TaskEvent[];
   createdBy: string;
+  deliveryId?: string;    // a revision of a website delivery: comes back to the preview page when done
 }
 
 export interface Handoff {
@@ -94,7 +95,7 @@ export interface Handoff {
 }
 
 export type ReviewKind = "email" | "preview" | "campaign" | "quote" | "publish" | "report";
-export type ReviewStatus = "pending" | "checked" | "changes" | "approved" | "rejected" | "sent";
+export type ReviewStatus = "pending" | "checked" | "changes" | "approved" | "rejected" | "sent" | "failed";
 
 export interface ReviewItem {
   id: string;
@@ -114,6 +115,7 @@ export interface ReviewItem {
   createdAt: string;
   log: { at: string; by: string; text: string }[];
   link?: string;
+  mailId?: string;           // the mail thread this reply answers
 }
 
 export type MailCategory = "lead" | "client" | "invoice" | "official" | "tools" | "spam";
@@ -213,6 +215,7 @@ export interface Delivery {
   updatedAt: string;
   log: { at: string; by: string; text: string }[];
   demo?: boolean;
+  clientEmail?: string;
 }
 
 export interface Settings {

@@ -141,3 +141,9 @@ textarea.input { height: auto; padding: .7rem .85rem; line-height: 1.7; }
 
 /* arrows point along the reading direction */
 [dir="ltr"] .lucide-arrow-left, [dir="ltr"] .lucide-arrow-right, [dir="ltr"] .lucide-chevron-left, [dir="ltr"] .lucide-chevron-right { transform: scaleX(-1); }
+
+/* audit fixes: grid children may shrink (no sideways scroll from long German words or tables), mixed-direction text stays isolated */
+.grid > * { min-width: 0; }
+main { min-width: 0; }
+.de, .num, .ltr { unicode-bidi: isolate; }
+html[lang="de"] body { hyphens: auto; overflow-wrap: break-word; }

@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Bell, ChevronDown, LogOut, Menu, Search, X } from "lucide-react";
-import { useStore, useMe, logout, login } from "../data/store";
+import { useStore, useMe, logout, login, useNotices } from "../data/store";
 import { can, ROLE_INFO, type Perm } from "../lib/perm";
 import { cx } from "../lib/format";
 import { href, useRoute, go } from "../lib/router";
@@ -34,6 +34,17 @@ export const NAV: { group: string; items: { path: string; label: string; icon: s
   ] },
 ];
 
+export function Toasts() {
+  const list = useNotices();
+  return (
+    <div className="pointer-events-none fixed inset-x-0 bottom-4 z-[100] flex flex-col items-center gap-2 px-4" aria-live="polite">
+      {list.map((n) => (
+        <div key={n.id} role="status" className={cx("pointer-events-auto max-w-lg rounded-xl border px-4 py-3 text-sm shadow-2xl shadow-black/40 backdrop-blur", n.tone === "ok" ? "border-ok/40 bg-[#062a22]/95 text-ok" : n.tone === "warn" ? "border-warn/40 bg-[#2a2006]/95 text-warn" : "border-bad/40 bg-[#2a0a12]/95 text-bad")}>{tx(n.text)}</div>
+      ))}
+    </div>
+  );
+}
+
 export function Shell({ children }: { children: ReactNode }) {
   const route = useRoute();
   const user = useMe();
@@ -43,7 +54,7 @@ export function Shell({ children }: { children: ReactNode }) {
     mail: s.mails.filter((m) => m.unread).length,
     flags: s.flags.filter((f) => f.status === "open").length,
     leave: s.leaves.filter((l) => l.status === "pending").length,
-    previews: s.deliveries.filter((d) => d.stage === "review" || d.stage === "qa").length,
+    previews: s.deliveries.filter((d) => d.stage === "review").length,
   }));
   const [menu, setMenu] = useState(false);
   const [userMenu, setUserMenu] = useState(false);
@@ -51,7 +62,10 @@ export function Shell({ children }: { children: ReactNode }) {
   const path = route.join("/");
   useEffect(() => setMenu(false), [path]);
   useEffect(() => {
-    const k = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setQ((v) => !v); } };
+    const k = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setQ((v) => !v); }
+      if (e.key === "Escape") { setUserMenu(false); setMenu(false); }
+    };
     window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k);
   }, []);
   if (!user) return null;

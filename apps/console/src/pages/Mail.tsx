@@ -2,6 +2,7 @@ import { useState } from "react";
 import { PenLine } from "lucide-react";
 import { useStore, useMe, set, nowIso } from "../data/store";
 import type { MailCategory, MailThread } from "../data/types";
+import { seesFinance } from "../data/scope";
 import { Card, DemoNote, Drawer, Empty, Icon, PageHeader, Tabs } from "../components/ui";
 import { ago, cx, uid } from "../lib/format";
 import { can } from "../lib/perm";
@@ -26,10 +27,10 @@ export default function Mail() {
     <>
       <PageHeader title={tx("بوابة الإيميل")} icon="Mail" sub={tx("في ألمانيا كل حاجة بالإيميل. الإيميل إيجنت بيقرا كل رسالة، يكتب ملخص بالعربي، يحولها للقسم الصح، ويجهز رد ألماني. الرد مايتبعتش غير بعد المراجعة.")}
         actions={can(me.role, "mail.send") && <button className="btn btn-primary" onClick={() => setCompose(true)}><PenLine size={16} />{tx("إيميل جديد")}</button>} />
-      <div className="mb-4"><DemoNote>{tx("عشان الـ DSGVO: بنحفظ")}{" "}<b>{tx("ملخص")}</b>{" "}{tx("كل إيميل والبيانات الأساسية بس، مش النص كامل. النص الأصلي بيفضل في Gmail.")}{" "}{s.mode === "demo" && tx("الإيميلات دي تجريبية لحد ما Gmail يتربط.")}</DemoNote></div>
+      <div className="mb-4"><DemoNote>{tx("عشان الـ DSGVO: بنحفظ")}{" "}<b>{tx("ملخص")}</b>{" "}{tx("كل إيميل والبيانات الأساسية بس، مش النص كامل. النص الأصلي بيفضل في Gmail.")}{" "}{tx("الإيميلات دي تجريبية لحد ما Gmail يتربط.")}</DemoNote></div>
       <div className="mb-4 overflow-x-auto"><Tabs value={f} onChange={setF} items={[
         { id: "inbox", label: tx("الوارد"), count: s.mails.filter((x) => x.unread).length },
-        ...(Object.keys(CAT) as MailCategory[]).filter((k) => k !== "spam").map((k) => ({ id: k, label: CAT[k].t })),
+        ...(Object.keys(CAT) as MailCategory[]).filter((k) => k !== "spam" && (seesFinance(me.role) || (k !== "invoice" && k !== "official"))).map((k) => ({ id: k, label: CAT[k].t })),
         { id: "archived" as const, label: tx("أرشيف") },
       ]} /></div>
       <div className="grid gap-5 xl:grid-cols-[400px_1fr]">
@@ -49,7 +50,7 @@ export default function Mail() {
           </ul>
           {!list.length && <Empty icon="Inbox" title={tx("فاضي")} />}
         </div>
-        {m ? <MailDetail m={m} /> : <div />}
+        {m ? <MailDetail key={m.id} m={m} /> : <div />}
       </div>
       <Compose open={compose} onClose={() => setCompose(false)} />
     </>
@@ -64,7 +65,7 @@ function MailDetail({ m }: { m: MailThread }) {
   const [draft, setDraft] = useState(m.draftDe ?? "");
   const toReview = () => set((s) => {
     const x = s.mails.find((y) => y.id === m.id)!; x.draftDe = draft; x.status = "in_review";
-    s.reviews.unshift({ id: uid("R"), taskId: null, kind: "email", title: `Antwort: ${m.subject}`, client: m.client ?? m.fromName, to: m.fromEmail, preparedBy: "inbox", summaryAr: tx("رد على: {0}", [m.summaryAr]), contentDe: draft, checklist: [{ label: tx("الرد على السؤال الحقيقي"), ok: null }, { label: tx("مفيش سعر أو وعد مش متأكدين منه"), ok: null }, { label: tx("Sie-Form ومفيش أخطاء"), ok: null }], status: "pending", needsOwner: false, createdAt: nowIso(), log: [{ at: nowIso(), by: me.id, text: tx("اتبعت للمراجعة من بوابة الإيميل") }] });
+    s.reviews.unshift({ id: uid("R"), taskId: null, mailId: m.id, kind: "email", title: `Antwort: ${m.subject}`, client: m.client ?? m.fromName, to: m.fromEmail, preparedBy: "inbox", summaryAr: tx("رد على: {0}", [m.summaryAr]), contentDe: draft, checklist: [{ label: tx("الرد على السؤال الحقيقي"), ok: null }, { label: tx("مفيش سعر أو وعد مش متأكدين منه"), ok: null }, { label: tx("Sie-Form ومفيش أخطاء"), ok: null }], status: "pending", needsOwner: false, createdAt: nowIso(), log: [{ at: nowIso(), by: me.id, text: tx("اتبعت للمراجعة من بوابة الإيميل") }] });
   });
   const genDraft = () => setDraft(`Guten Tag,\n\nvielen Dank für Ihre Nachricht zum Thema „${m.subject}". Wir melden uns innerhalb von zwei Werktagen mit einer ausführlichen Antwort.\n\nMit freundlichen Grüßen\nTarek Mahfouz`);
   return (

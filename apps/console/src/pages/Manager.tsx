@@ -75,7 +75,7 @@ export function Chat() {
   const talk = s.agents.filter((a) => a.kind !== "planned");
   return (
     <>
-      <PageHeader title={tx("جارفيس (البوت)")} icon="MessageSquareText" sub={tx("نفس بوت Telegram بس جوه السيستم. اكتب طلبك بالعربي العادي وجارفيس يحوله لتاسك للقسم الصح. الأوامر: /brief · /tasks · /approvals · /spend")} />
+      <PageHeader title={tx("جارفيس (البوت)")} icon="MessageSquareText" sub={tx("نفس بوت Telegram بس جوه السيستم. اكتب طلبك بالعربي العادي وجارفيس يحوله لتاسك للقسم الصح. الأوامر: /brief · /tasks · /approvals")} />
       <div className="grid gap-5 xl:grid-cols-[1fr_300px]">
         <Card pad={false}><div className="h-[72vh] p-3"><ChatPanel agentId="jarvis" big /></div></Card>
         <Card title={tx("أو كلّم إيجنت معين")} icon="Users" pad={false}>

@@ -104,9 +104,11 @@ function Detail({ d, demo }: { d: Delivery; demo: boolean }) {
   const shot = d.shots.find((s) => s.w === dev) ?? d.shots[0];
   const passed = d.checks.filter((c) => c.ok).length;
   const failed = d.checks.filter((c) => !c.ok);
-  const decide = d.stage === "review" || d.stage === "qa";
+  const decide = d.stage === "review";
+  const [seen, setSeen] = useState(false);
+  const blocking = failed.some((c) => c.level === "fail");
   const name = (id: string) => users.find((u) => u.id === id)?.name ?? agents.find((a) => a.id === id)?.name ?? id;
-  const act = (x: DeliveryDecision) => { deliveryAction(d.id, x, me, note); setNote(""); };
+  const act = (x: DeliveryDecision) => { deliveryAction(d.id, x, me, note, seen); setNote(""); };
   const domain = live ? d.previewUrl!.replace(/^https?:\/\//, "") : `preview.…/${d.slug}/`;
 
   return (
@@ -152,7 +154,10 @@ function Detail({ d, demo }: { d: Delivery; demo: boolean }) {
           {decide ? (
             <div className="space-y-3">
               <textarea className="input min-h-24" value={note} onChange={(e) => setNote(e.target.value)} placeholder={tx("اكتب إيه اللي محتاج يتغير (مطلوب للتعديل أو الرفض)")} />
-              <DecisionBtn kind="approve" disabled={!canDecideDelivery(me.role, "approve")} onClick={() => act("approve")} icon={<BadgeCheck size={17} />} label={tx("موافقة")} hint={tx("الموقع تمام. هيتجهز إيميل باللينك للعميل ويستنى «ابعت» منك في المراجعة.")} />
+              {failed.length > 0 && (blocking
+                ? <p className="rounded-lg border border-bad/30 bg-bad/10 p-3 text-xs text-bad">{tx("فيه أخطاء QA لازم تتصلح قبل الموافقة. اطلب تعديل.")}</p>
+                : <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-warn/30 bg-warn/10 p-3 text-xs text-warn"><input type="checkbox" className="mt-0.5 size-4 accent-amber-400" checked={seen} onChange={(e) => setSeen(e.target.checked)} />{tx("شفت ملاحظات الـ QA ({0}) وموافق إن الموقع يكمل كده", [failed.length])}</label>)}
+              <DecisionBtn kind="approve" disabled={!canDecideDelivery(me.role, "approve") || blocking || (failed.length > 0 && !seen)} onClick={() => act("approve")} icon={<BadgeCheck size={17} />} label={tx("موافقة")} hint={tx("الموقع تمام. هيتجهز إيميل باللينك للعميل ويستنى «ابعت» منك في المراجعة.")} />
               <DecisionBtn kind="changes" disabled={!note.trim() || !canDecideDelivery(me.role, "changes")} onClick={() => act("changes")} icon={<CornerUpRight size={17} />} label={tx("طلب تعديل")} hint={tx("يرجع للمبرمج بملاحظتك، وبعدين الـ QA تاني، وبيرجع هنا.")} />
               <DecisionBtn kind="reject" disabled={!note.trim() || !canDecideDelivery(me.role, "reject")} onClick={() => act("reject")} icon={<Ban size={17} />} label={tx("رفض كلي")} hint={tx("الموقع ده مش هيكمل خالص. بيتقفل وبيتسجل السبب.")} />
               {me.role !== "owner" && <p className="flex items-center gap-1.5 text-xs text-muted"><Icon name="Crown" size={13} className="text-accent" />{tx("الموافقة والرفض لطارق بس، لأنها حاجة رايحة للعميل. تقدر تطلب تعديل.")}</p>}

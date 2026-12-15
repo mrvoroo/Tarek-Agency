@@ -3,9 +3,15 @@ import path from "node:path";
 import { query } from "@anthropic-ai/claude-agent-sdk";
 import { logger, type AgentName, type Config } from "@agency/shared";
 import type { Brain } from "@agency/brain";
-import { DEFINITIONS, agentDir, type ModelTier } from "./definitions.js";
+import { DEFINITIONS, REPO_ROOT, agentDir, type ModelTier } from "./definitions.js";
 import { checkToolUse } from "./guard.js";
 import { brainTools } from "./brain-tools.js";
+
+/** What the agent process may see of the environment: no Telegram/DB/console/Jarvis secrets. */
+function safeEnv(): Record<string, string> {
+  const keep = ["PATH", "Path", "HOME", "USERPROFILE", "TMPDIR", "TEMP", "TMP", "LANG", "LC_ALL", "TZ", "SystemRoot", "ComSpec", "APPDATA", "LOCALAPPDATA", "NODE_ENV"];
+  return Object.fromEntries(keep.filter((k) => process.env[k] !== undefined).map((k) => [k, process.env[k] as string]));
+}
 
 const log = logger("runner");
 
@@ -68,9 +74,10 @@ export async function runAgent(brain: Brain, config: Config, input: RunInput): P
         mcpServers: { brain: brainTools(brain, { agent: input.agent, taskId: input.taskId }) },
         maxTurns: def.maxTurns,
         maxBudgetUsd: budget,
-        env: { ...process.env, ANTHROPIC_API_KEY: config.ANTHROPIC_API_KEY! } as Record<string, string>,
+        // Minimal env: the agent process never sees Telegram/DB/console/Jarvis secrets.
+        env: { ...safeEnv(), ANTHROPIC_API_KEY: config.ANTHROPIC_API_KEY! } as Record<string, string>,
         canUseTool: async (toolName, toolInput) => {
-          const r = checkToolUse(toolName, toolInput, { allowedTools: def.tools, writeRoots, bashAllow: def.bashAllow });
+          const r = checkToolUse(toolName, toolInput, { allowedTools: def.tools, writeRoots, bashAllow: def.bashAllow, readRoots: [cwd, path.join(REPO_ROOT, "skills")] });
           if (!r.allow) log.warn("tool denied", { agent: input.agent, toolName, reason: r.reason });
           return r.allow ? { behavior: "allow" } : { behavior: "deny", message: r.reason };
         },

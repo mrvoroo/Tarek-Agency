@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Check, CornerUpRight, Send, X } from "lucide-react";
-import { useStore, useMe, reviewAction, set } from "../data/store";
+import { useStore, useMe, reviewAction, set, liveHooks, notify } from "../data/store";
 import type { ReviewItem } from "../data/types";
 import { AgentAvatar, Card, DemoNote, Empty, Icon, PageHeader, ReviewBadge, Tabs } from "../components/ui";
 import { ago, cx } from "../lib/format";
@@ -17,13 +17,13 @@ export default function Review() {
   const [tab, setTab] = useState<"todo" | "owner" | "done">("todo");
   const initial = window.location.hash.split("?")[1];
   const [sel, setSel] = useState<string | null>(initial ?? s.reviews.find((r) => r.status === "pending")?.id ?? null);
-  const list = s.reviews.filter((r) => tab === "todo" ? ["pending", "changes"].includes(r.status) : tab === "owner" ? ["checked", "approved"].includes(r.status) : ["sent", "rejected"].includes(r.status));
+  const list = s.reviews.filter((r) => tab === "todo" ? ["pending", "changes"].includes(r.status) : tab === "owner" ? ["checked", "approved"].includes(r.status) : ["sent", "rejected", "failed"].includes(r.status));
   const r = s.reviews.find((x) => x.id === sel) ?? list[0];
   return (
     <>
       <PageHeader title={tx("المراجعة والموافقات")} icon="ShieldCheck" sub={tx("هنا البوابة اللي قبل العميل. كل حاجة الإيجنتس عملوها ورايحة لبرّه بتقف هنا: المراجع يتأكد منها، وطارق يدي الموافقة الأخيرة على أي حاجة فيها فلوس أو نشر.")} />
       <div className="mb-4 grid gap-3 md:grid-cols-3">
-        {[["1", tx("الإيجنت يجهز"), tx("إيميل، لينك Preview، حملة، عرض سعر"), "Bot"], ["2", tx("الموظف يراجع"), tx("يمشي على الـ checklist ويوافق أو يرجّعه بتعديل"), "UserCheck"], ["3", s.settings.reviewerCanSend ? tx("الإرسال") : tx("طارق يوافق ويتبعت"), s.settings.reviewerCanSend ? tx("المراجع يقدر يبعت (إلا الفلوس والنشر)") : tx("الموافقة الأخيرة عند طارق دلوقتي"), "Send"]].map(([n, t, d, i]) => (
+        {[["1", tx("الإيجنت يجهز"), tx("إيميل، لينك Preview، حملة"), "Bot"], ["2", tx("الموظف يراجع"), tx("يمشي على الـ checklist ويوافق أو يرجّعه بتعديل"), "UserCheck"], ["3", s.settings.reviewerCanSend ? tx("الإرسال") : tx("طارق يوافق ويتبعت"), s.settings.reviewerCanSend ? tx("المراجع يقدر يبعت (إلا الفلوس والنشر)") : tx("الموافقة الأخيرة عند طارق دلوقتي"), "Send"]].map(([n, t, d, i]) => (
           <div key={n} className="card-flat flex items-start gap-3 p-4"><span className="num grid size-8 shrink-0 place-items-center rounded-full bg-accent/15 font-bold text-accent">{n}</span><div><div className="flex items-center gap-2 font-semibold"><Icon name={i} size={15} className="text-muted" />{t}</div><div className="mt-0.5 text-xs text-muted">{d}</div></div></div>
         ))}
       </div>
@@ -57,6 +57,7 @@ function ReviewDetail({ r, me, reviewerCanSend, demo }: { r: ReviewItem; me: Non
   const [edit, setEdit] = useState(false);
   const [text, setText] = useState(r.contentDe);
   const canCheck = can(me.role, "review.check");
+  const live = useStore((s) => s.mode === "live");
   const isOwner = me.role === "owner";
   const finalOk = isOwner || (reviewerCanSend && !r.needsOwner && canCheck);
   const allChecked = r.checklist.every((c) => c.ok === true);
@@ -73,7 +74,13 @@ function ReviewDetail({ r, me, reviewerCanSend, demo }: { r: ReviewItem; me: Non
         </div>
         <div>
           <div className="mb-2 flex items-center justify-between"><span className="label">{tx("اللي هيوصل للعميل")}{" "}{r.to && <span className="ltr">→ {r.to}</span>}</span>
-            {open && canCheck && <button className="text-xs text-accent hover:underline" onClick={() => { if (edit) set((s) => { const x = s.reviews.find((y) => y.id === r.id)!; x.contentDe = text; x.log.push({ at: new Date().toISOString(), by: me.id, text: tx("النص اتعدل") }); }); setEdit(!edit); }}>{edit ? tx("حفظ التعديل") : tx("عدّل النص")}</button>}
+            {open && canCheck && <button className="text-xs text-accent hover:underline" onClick={() => {
+              if (edit) {
+                if (live && liveHooks.edit) void liveHooks.edit(r.id, text).then(() => notify("النص اتحفظ.", "ok")).catch((e: Error) => notify(e.message, "bad"));
+                else set((s) => { const x = s.reviews.find((y) => y.id === r.id)!; x.contentDe = text; x.log.push({ at: new Date().toISOString(), by: me.id, text: tx("النص اتعدل") }); });
+              }
+              setEdit(!edit);
+            }}>{edit ? tx("حفظ التعديل") : tx("عدّل النص")}</button>}
           </div>
           {edit ? <textarea className="input de min-h-56" value={text} onChange={(e) => setText(e.target.value)} dir="ltr" /> :
             <pre className="de whitespace-pre-wrap rounded-xl border border-line bg-[#f8fafc] p-5 font-sans text-[.9rem] leading-relaxed text-[#0f172a]">{r.contentDe}</pre>}

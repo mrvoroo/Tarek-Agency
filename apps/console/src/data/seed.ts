@@ -71,7 +71,7 @@ export const REVIEWS_SEED: ReviewItem[] = [
     status: "pending", needsOwner: false, createdAt: ago(25), log: [{ at: ago(25), by: "client-success", text: "اتجهز للمراجعة" }], link: "#/office",
   },
   {
-    id: "R-202", taskId: null, kind: "email", title: "Antwort: Anfrage Website-Relaunch", client: "Bäckerei Muster (Demo)", to: "info@baeckerei-muster.example", preparedBy: "inbox",
+    id: "R-202", taskId: null, mailId: "M-1", kind: "email", title: "Antwort: Anfrage Website-Relaunch", client: "Bäckerei Muster (Demo)", to: "info@baeckerei-muster.example", preparedBy: "inbox",
     summaryAr: "عميل محتمل سأل عن تجديد موقعه. الإيميل إيجنت كتب رد بيطلب معاد مكالمة قصيرة. مفيش أسعار في الرد.",
     contentDe: "Guten Tag Herr Muster,\n\nvielen Dank für Ihre Anfrage zum Relaunch Ihrer Website. Damit wir Ihnen ein passendes Angebot machen können, schlagen wir ein kurzes Telefonat von 15 Minuten vor.\n\nWann passt es Ihnen in dieser Woche?\n\nMit freundlichen Grüßen\nTarek Mahfouz",
     checklist: [{ label: "الرد على السؤال الحقيقي للعميل", ok: null }, { label: "مفيش سعر أو وعد", ok: null }, { label: "Sie-Form", ok: null }],
@@ -132,7 +132,7 @@ export const INTEGRATIONS: Integration[] = [
 // The real demo build (npm run demo → skills/agency-premium-web, brief fixtures/briefs/zahnarzt-demo.json). Screenshots and checks are its actual QA output.
 export const DELIVERIES_SEED: Delivery[] = [{
   id: "DEL-001", projectId: "prj_demo", title: "Landing Page: Zahnarztpraxis Muster (Demo)", client: "Zahnarztpraxis Muster (Demo)", slug: "demo-zahnarzt",
-  stage: "review", qaStatus: "HUMAN_REVIEW", revision: 0, previewUrl: null, updatedAt: ago(25), demo: true,
+  stage: "review", qaStatus: "HUMAN_REVIEW", revision: 0, previewUrl: null, updatedAt: ago(25), demo: true, clientEmail: "praxis@example.com",
   shots: [{ w: 1280, src: "./previews/demo-zahnarzt/1280.jpg" }, { w: 768, src: "./previews/demo-zahnarzt/768.jpg" }, { w: 360, src: "./previews/demo-zahnarzt/360.jpg" }],
   checks: [
     { id: "overflow-360", ok: true, level: "fail", detail: "no sideways scroll" },
@@ -167,7 +167,7 @@ export function seedState(): State {
   const tasks = TASKS_SEED.map((t) => ({ ...t, history: [...t.history] }));
   for (const t of tasks) if (t.stage === "running" && t.agent) { const a = agents.find((x) => x.id === t.agent); if (a) { a.status = "working"; a.currentTaskId = t.id; } }
   return {
-    version: 4, mode: "demo", me: null,
+    version: 6, mode: "demo", me: null,
     users: USERS, agents, tasks, handoffs: [
       { id: "H-1", at: ago(90), taskId: "T-1042", title: "Landing Page: Zahnarztpraxis Muster", from: "uiux", to: "dev", fromAgent: "designer", toAgent: "web-builder" },
       { id: "H-2", at: ago(120), taskId: "T-1045", title: "QA: Landing Page Physio", from: "dev", to: "qa", fromAgent: "web-builder", toAgent: "qa-delivery" },
@@ -179,7 +179,7 @@ export function seedState(): State {
     employees: EMPLOYEES_SEED.map((e) => ({ ...e })), leaves: LEAVES_SEED.map((l) => ({ ...l })), payslips: PAYSLIPS_SEED.map((p) => ({ ...p })),
     chats: [
       { id: "c1", agentId: "manager", from: "agent", text: "صباح الخير. النهارده عندنا 11 تاسك: 5 شغالين، 3 مستنيين مراجعة، وواحد ناقصه معلومات من طارق (رقم الضريبة). كل الإيجنتس شغالين كويس.", at: ago(30) },
-      { id: "c2", agentId: "jarvis", from: "agent", text: "أنا جارفيس. اكتبلي أي طلب وأنا أحوله لتاسك للإيجنت الصح. أو جرّب: /brief أو /tasks أو /approvals أو /spend", at: ago(60) },
+      { id: "c2", agentId: "jarvis", from: "agent", text: "أنا جارفيس. اكتبلي أي طلب وأنا أحوله لتاسك للإيجنت الصح. أو جرّب: /brief أو /tasks أو /approvals", at: ago(60) },
     ],
     flags: [
       { id: "F-1", agentId: "sales", severity: "low", reason: "بطء", detail: "متوسط Lead Audit بقى 14 دقيقة بدل 8 النهارده. هيتابع.", at: ago(40), status: "open" },

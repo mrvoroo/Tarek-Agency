@@ -18,6 +18,7 @@ services:
       DATABASE_URL: postgres://agency:${POSTGRES_PASSWORD}@db:5432/agency
       WORKSPACES_DIR: /workspaces
       PORT: "8080"
+      TRUST_PROXY: "1"   # behind Caddy: client IP for the login rate limit comes from Caddy's X-Forwarded-For
     volumes: [workspaces:/workspaces]
     depends_on: { db: { condition: service_healthy } }
 

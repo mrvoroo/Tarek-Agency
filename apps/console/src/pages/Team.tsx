@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Plus } from "lucide-react";
-import { useStore, useMe, set, reset } from "../data/store";
+import { useStore, useMe, set, reset, notify } from "../data/store";
+import { isLive } from "../data/api";
 import { DEPT } from "../data/departments";
 import type { Employee, LeaveRequest, Role } from "../data/types";
 import { Card, DemoNote, Drawer, Empty, Icon, Locked, PageHeader, Stat, Tabs, UserAvatar } from "../components/ui";
@@ -22,6 +23,7 @@ export function Employees() {
   return (
     <>
       <PageHeader title={tx("الموظفين")} icon="Users" sub={tx("الناس اللي بتتابع شغل الإيجنتس. كل موظف ممكن يبقاله حساب على السيستم بصلاحية (مراجع، أدمن…).")} actions={can(me.role, "users.manage") && <button className="btn btn-primary" onClick={() => setAdd(true)}><Plus size={16} />{tx("موظف جديد")}</button>} />
+      <LocalOnly />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label={tx("شغالين")} value={s.employees.filter((x) => x.status === "active").length} icon="UserCheck" tone="ok" />
         <Stat label={tx("بيتعينوا")} value={s.employees.filter((x) => x.status === "onboarding").length} icon="UserPlus" />
@@ -101,6 +103,7 @@ export function Leave() {
   return (
     <>
       <PageHeader title={tx("الإجازات")} icon="CalendarDays" sub={tx("طلبات الإجازة والمرضي والشغل من البيت. الأدمن أو طارق بيوافقوا، والرصيد بيتحدث لوحده.")} actions={<button className="btn btn-primary" onClick={() => setReq(true)}><Plus size={16} />{tx("طلب إجازة")}</button>} />
+      <LocalOnly />
       <div className="mb-4"><Tabs value={tab} onChange={setTab} items={[{ id: "pending", label: tx("مستنية"), count: s.leaves.filter((l) => l.status === "pending").length }, { id: "all", label: tx("كل الطلبات") }, { id: "cal", label: tx("الرصيد") }]} /></div>
       {tab === "cal" ? (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{s.employees.filter((e) => e.vacationDays > 0).map((e) => (
@@ -155,6 +158,7 @@ export function Payroll() {
   return (
     <>
       <PageHeader title={tx("الرواتب")} icon="Wallet" sub={tx("هنا بنسجل المرتب الإجمالي ونشوف الـ Lohnabrechnung (قسيمة المرتب) لكل شهر. الحساب نفسه (الضرايب والتأمينات) بيعمله المحاسب أو DATEV / Lexware، مش السيستم.")} />
+      <LocalOnly />
       <div className="mb-5 rounded-xl border border-accent/25 bg-accent/5 p-4 text-sm leading-relaxed text-soft">
         <div className="mb-1 flex items-center gap-2 font-semibold text-ink"><Icon name="Scale" size={16} className="text-accent" />{tx("ليه السيستم مابيحسبش الصافي؟")}</div>
         {tx("الـ Lohnsteuer والـ Sozialversicherung في ألمانيا بتتغير كل سنة وبتعتمد على Steuerklasse وKirchensteuer وحاجات تانية. لو غلطنا فيها دي مسؤولية قانونية على طارق. عشان كده: طارق يدخل الـ Brutto، المحاسب يطلع الـ Abrechnung، وإحنا نرفع الـ PDF هنا ونتابع الدفع.")}
@@ -193,6 +197,7 @@ export function Users() {
   return (
     <>
       <PageHeader title={tx("المستخدمين والصلاحيات")} icon="KeyRound" sub={tx("مين يقدر يعمل إيه. الموظفين اللي بيراجعوا شغل الإيجنتس ياخدوا «مراجع». السيرفر بيتأكد من نفس الصلاحيات، مش الشاشة بس.")} />
+      <LocalOnly />
       <div className="grid gap-5 xl:grid-cols-[1fr_1.3fr]">
         <Card title={tx("المستخدمين")} icon="Users" pad={false}>
           <ul className="divide-y divide-line/70">{s.users.map((u) => (
@@ -255,10 +260,27 @@ export function Settings() {
           <Card title={tx("وضع التجربة")} icon="FlaskConical">
             <label className="flex items-center gap-3 text-sm"><input type="checkbox" className="size-4 accent-cyan-300" checked={s.settings.simOn} onChange={(e) => set((st) => { st.settings.simOn = e.target.checked; })} />{tx("الإيجنتس يتحركوا لوحدهم (محاكاة)")}</label>
             <label className="mt-3 block text-sm"><span className="label">{tx("سرعة المحاكاة")}</span><input type="range" min={0.5} max={4} step={0.5} className="mt-2 w-full accent-cyan-300" value={s.settings.simSpeed} onChange={(e) => set((st) => { st.settings.simSpeed = Number(e.target.value); })} /></label>
-            <button className="btn btn-ghost btn-sm mt-3" onClick={() => reset()}><Icon name="RotateCcw" size={14} />{tx("رجّع بيانات التجربة من الأول")}</button>
+            <ResetButton live={s.mode === "live"} />
           </Card>
         </div>
       </div>
     </>
   );
+}
+
+/** Reset the demo: two clicks (no accidental wipe), never in live mode. */
+function ResetButton({ live }: { live: boolean }) {
+  const [armed, setArmed] = useState(false);
+  useEffect(() => { if (!armed) return; const t = setTimeout(() => setArmed(false), 4000); return () => clearTimeout(t); }, [armed]);
+  if (live) return <p className="mt-3 text-xs text-muted">{tx("مش متاح في الوضع الحقيقي.")}</p>;
+  return (
+    <button className={cx("btn btn-sm mt-3", armed ? "btn-bad" : "btn-ghost")} onClick={() => { if (!armed) return setArmed(true); reset(); setArmed(false); notify("بيانات التجربة رجعت من الأول.", "ok"); }}>
+      <Icon name="RotateCcw" size={14} />{armed ? tx("دوس تاني للتأكيد") : tx("رجّع بيانات التجربة من الأول")}
+    </button>
+  );
+}
+
+function LocalOnly() {
+  if (!isLive()) return null;
+  return <div className="mb-4"><DemoNote>{tx("الصفحة دي لسه مش متوصلة بالسيرفر. اللي هنا بيانات تجريبية ومش بتتحفظ، فماتعتمدش عليها.")}</DemoNote></div>;
 }

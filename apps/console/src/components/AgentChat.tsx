@@ -50,7 +50,7 @@ export function AgentSummary({ id }: { id: string }) {
 }
 
 const QUICK: Record<string, string[]> = {
-  jarvis: ["/brief", "/tasks", "/approvals", "/spend"],
+  jarvis: ["/brief", "/tasks", "/approvals"],
   manager: [tx("وصلت لإيه؟"), tx("مين مقصّر النهارده؟"), "/tasks"],
   default: [tx("وصلت لإيه؟"), tx("خلّص اللي في إيدك الأول وبعدين ابدأ الجديد"), tx("اكتب لي ملخص الشغل")],
 };

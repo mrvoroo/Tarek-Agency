@@ -9,10 +9,10 @@ export function registerHandlers() {
 
   // Free-text instructions to Jarvis. Without a Claude key they wait as needs_information.
   handlers.set("jarvis:instruction", async (ctx, task) => {
-    if (ctx.config.mock.claude) return { status: "needs_information", result: { missing: ["ANTHROPIC_API_KEY"], text: task.payload.text } };
+    if (ctx.config.mock.claude) return { status: "needs_information", result: { missing: ["ANTHROPIC_API_KEY"], text: task.payload.text ?? task.payload.details } };
     const out = await runAgent(ctx.brain, ctx.config, {
       agent: "jarvis", taskId: task.id,
-      prompt: `تعليمات من ${task.created_by}: ${String(task.payload.text)}\nحوّلها لتاسكات بأداة create_task.`,
+      prompt: `تعليمات من ${task.created_by}: ${String(task.payload.text ?? task.payload.details ?? "")}\nحوّلها لتاسكات بأداة create_task.`,
     });
     return out.status === "ok" ? { status: "done", result: { text: out.text } } : { status: "failed", result: { error: out.error } };
   });
