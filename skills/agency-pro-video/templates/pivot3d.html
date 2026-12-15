@@ -1,0 +1,268 @@
+<!--
+  3D pivot: cold paper -> crack -> shatter -> brand lava -> extruded 3D logo -> offer line (6.6 s).
+  Config-driven: everything brand-specific comes from window.CFG = {brand, scene, width, height},
+  injected by scripts/build_video.py (or frame_render.py --config). No edits needed per brand.
+  Layout is based on HEIGHT (world height is always 16), so 9:16, 1:1 and 16:9 all work.
+  Contract: window.render(t), window.READY. Needs three.js served at /three/ (scripts/setup_three.sh).
+-->
+<!DOCTYPE html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<link rel="stylesheet" href="/skill/assets/fonts/fonts.css">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100vw;height:100vh;overflow:hidden;background:#0e0716;font-family:Display,sans-serif}
+canvas#gl{position:absolute;inset:0;width:100vw;height:100vh}
+.ov{position:absolute;left:0;right:0;text-align:center}
+#line{color:#fff;font-size:calc(92*var(--u))}
+#line span{display:inline-block;margin:0 .12em}
+#pillw{position:absolute;left:50%;transform-origin:50% 50%}
+#pill{white-space:nowrap;padding:calc(14*var(--u)) calc(64*var(--u)) calc(36*var(--u));border-radius:calc(36*var(--u));color:var(--on);font-size:calc(124*var(--u));line-height:1.15;background:linear-gradient(100deg,var(--g1),var(--g2) 52%,var(--g3));position:relative;overflow:hidden;box-shadow:0 24px 60px rgba(0,0,0,.45),inset 0 2px 0 rgba(255,255,255,.3)}
+#shine{position:absolute;top:0;bottom:0;width:180px;background:linear-gradient(100deg,transparent,rgba(255,255,255,.55),transparent);transform:skewX(-20deg)}
+#grain{position:absolute;inset:0;opacity:.06;pointer-events:none}
+#vig{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 50%,transparent 55%,rgba(0,0,0,.45) 100%)}
+</style>
+<script type="importmap">{"imports":{"three":"/three/build/three.module.js","three/addons/":"/three/examples/jsm/"}}</script>
+</head><body>
+<canvas id="gl"></canvas>
+<div id="line" class="ov"></div>
+<div id="pillw"><div id="pill"><span id="ptxt"></span><div id="shine"></div></div></div>
+<div id="vig"></div>
+<svg id="grain" width="100%" height="100%"><filter id="n"><feTurbulence id="turb" type="fractalNoise" baseFrequency=".85" numOctaves="2" seed="1"/><feColorMatrix type="saturate" values="0"/></filter><rect width="100%" height="100%" filter="url(#n)"/></svg>
+<script type="module">
+import * as THREE from 'three';
+import {EffectComposer} from 'three/addons/postprocessing/EffectComposer.js';
+import {RenderPass} from 'three/addons/postprocessing/RenderPass.js';
+import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
+import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
+import {SVGLoader} from 'three/addons/loaders/SVGLoader.js';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+
+const $=id=>document.getElementById(id);
+const {brand:B,scene:SC,width:CW,height:CH}=window.CFG;
+const G=B.gradient,U=CH/1920; // G = 4-5 stops, light -> dark
+const FS=`Display`;
+await Promise.all(['700 100px Display'].flatMap(f=>[document.fonts.load(f,'ابج'),document.fonts.load(f,'abc')]));
+{const st=document.documentElement.style;st.setProperty('--u',U+'px');st.setProperty('--g1',G[1]);st.setProperty('--g2',G[2]);st.setProperty('--g3',G[3]);st.setProperty('--on',B.on_gradient||'#fff');document.body.style.background=B.dark;}
+const lineWords=(SC.line||'').split(' ').filter(Boolean).map(w=>{const e=document.createElement('span');e.textContent=w;$('line').append(e,' ');return e;});
+$('ptxt').textContent=SC.pill||'';
+{const max=CW*.88,w=$('pill').offsetWidth;if(w>max)$('pill').style.fontSize=124*U*max/w+'px';}
+const rgb=h=>{const c=new THREE.Color(h);return c.convertLinearToSRGB()};
+const glsl=h=>{const c=rgb(h);return `vec3(${c.r.toFixed(4)},${c.g.toFixed(4)},${c.b.toFixed(4)})`};
+const rgba=(h,a)=>{const c=rgb(h);return `rgba(${Math.round(c.r*255)},${Math.round(c.g*255)},${Math.round(c.b*255)},${a})`};
+const cl=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
+const seg=(t,a,b)=>cl((t-a)/(b-a));
+const eo=x=>1-Math.pow(1-x,3), ei=x=>x*x*x, eio=x=>x<.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2;
+const back=x=>{const c1=1.7,c3=c1+1;return 1+c3*Math.pow(x-1,3)+c1*Math.pow(x-1,2)};
+let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+
+const renderer=new THREE.WebGLRenderer({canvas:$('gl'),antialias:true,preserveDrawingBuffer:true});
+renderer.setPixelRatio(1);renderer.setSize(CW,CH,false);
+renderer.toneMapping=THREE.NeutralToneMapping;renderer.toneMappingExposure=1.0;
+const scene=new THREE.Scene();scene.background=new THREE.Color(B.dark);
+const pm=new THREE.PMREMGenerator(renderer);const ENV=pm.fromScene(new RoomEnvironment(),0.04).texture;scene.environment=ENV;scene.environmentIntensity=.22;
+const cam=new THREE.PerspectiveCamera(35,CW/CH,0.1,200);
+const H=16,W=16*CW/CH,Z0=H/2/Math.tan(THREE.MathUtils.degToRad(17.5));
+const amb=new THREE.AmbientLight(0xffffff,.2);scene.add(amb);
+const key=new THREE.DirectionalLight(0xfff1e6,1.15);key.position.set(-6,8,12);scene.add(key);
+const rim=new THREE.PointLight(G[1],0,40);rim.position.set(0,0,4);scene.add(rim);
+
+// ---------- paper texture canvas ----------
+const PC=document.createElement('canvas');PC.width=CW;PC.height=CH;const pc=PC.getContext('2d');
+const paperBase=document.createElement('canvas');paperBase.width=CW;paperBase.height=CH;
+{const g=paperBase.getContext('2d');g.fillStyle=B.paper||'#ebe6df';g.fillRect(0,0,CW,CH);
+ const id=g.getImageData(0,0,CW,CH);const d=id.data;
+ for(let i=0;i<d.length;i+=4){const n=(rnd()-.5)*14;d[i]+=n;d[i+1]+=n;d[i+2]+=n;}
+ g.putImageData(id,0,0);
+ // fibers
+ g.globalAlpha=.05;g.strokeStyle='#7a6a60';for(let i=0;i<500;i++){g.lineWidth=rnd()*1.2;g.beginPath();const x=rnd()*CW,y=rnd()*CH;g.moveTo(x,y);g.lineTo(x+(rnd()-.5)*60,y+(rnd()-.5)*60);g.stroke();}
+ g.globalAlpha=1;
+ const vg=g.createRadialGradient(CW/2,CH/2,CH*.15,CW/2,CH/2,Math.max(CW,CH)*.62);vg.addColorStop(0,'rgba(0,0,0,0)');vg.addColorStop(1,'rgba(60,40,30,.18)');g.fillStyle=vg;g.fillRect(0,0,CW,CH);}
+const CRACK=[[575,-30],[528,190],[598,370],[505,575],[585,770],[512,950],[608,1130],[500,1310],[578,1505],[520,1700],[560,1960]].map(([x,y])=>[CW/2+(x-540)*U,y*U]);
+const branches=[[[505,575],[400,640],[330,610]],[[608,1130],[720,1190],[800,1170]],[[585,770],[690,720]],[[500,1310],[390,1370]]].map(b=>b.map(([x,y])=>[CW/2+(x-540)*U,y*U]));
+const EC=document.createElement('canvas');EC.width=CW;EC.height=CH;const ec=EC.getContext('2d');
+function drawPaper(t){
+ pc.drawImage(paperBase,0,0);
+ pc.textAlign='center';pc.direction='rtl';
+ const fit=(txt,px)=>{pc.font=`700 ${px}px ${FS}`;const w=pc.measureText(txt).width,m=CW*.86;if(w>m)pc.font=`700 ${px*m/w}px ${FS}`;return Math.min(w,m);};
+ pc.globalAlpha=.6;pc.fillStyle=B.ink||'#1a0f27';fit(SC.small||'',82*U);pc.fillText(SC.small||'',CW/2,760*U);pc.globalAlpha=1;
+ const bw=fit(SC.big||'',196*U);pc.fillText(SC.big||'',CW/2,1010*U);
+ const st=eo(seg(t,.3,.72));if(st>0){pc.save();pc.strokeStyle='rgba(214,32,50,.92)';pc.lineCap='round';pc.lineWidth=20*U;
+  pc.beginPath();const x0=CW/2+bw/2+20*U,x1=CW/2-bw/2-20*U;pc.moveTo(x0,958*U);
+  for(let k=1;k<=20;k++){const f=k/20;if(f>st)break;pc.lineTo(x0+(x1-x0)*f,(958+Math.sin(f*9)*4+f*6)*U);}pc.stroke();pc.restore();}
+ // crack (dark groove on paper)
+ const cd=eo(seg(t,.95,1.45));
+ ec.clearRect(0,0,CW,CH);
+ if(cd>0){
+  const total=CRACK.length-1;const upto=cd*total;
+  const path=(c,w,col,blur)=>{c.save();c.strokeStyle=col;c.lineWidth=w*U;c.lineJoin='round';c.lineCap='round';c.shadowColor=col;c.shadowBlur=blur;c.beginPath();c.moveTo(...CRACK[0]);
+   for(let i=1;i<=total;i++){if(i<=upto)c.lineTo(...CRACK[i]);else{const f=upto-(i-1);if(f>0){const a=CRACK[i-1],b=CRACK[i];c.lineTo(a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f);}break;}}
+   c.stroke();
+   if(cd>.6) branches.forEach(br=>{c.beginPath();c.moveTo(...br[0]);br.slice(1).forEach(p=>c.lineTo(...p));c.stroke();});
+   c.restore();};
+  path(pc,7,'#2a1a14',0);
+  const glow=seg(t,1.05,1.58);
+  path(ec,18,G[2],0);path(ec,9,G[1],0);path(ec,2.5,G[0],0);
+  ec.globalCompositeOperation='destination-in';ec.fillStyle=`rgba(255,255,255,${.25+.75*glow})`;ec.fillRect(0,0,CW,CH);ec.globalCompositeOperation='source-over';
+ }
+}
+const paperTex=new THREE.CanvasTexture(PC);paperTex.colorSpace=THREE.SRGBColorSpace;paperTex.anisotropy=8;
+const emTex=new THREE.CanvasTexture(EC);emTex.colorSpace=THREE.SRGBColorSpace;
+const paperMat=new THREE.MeshLambertMaterial({map:paperTex,emissiveMap:emTex,emissive:new THREE.Color(1,1,1),emissiveIntensity:3});
+const card=new THREE.Mesh(new THREE.PlaneGeometry(W,H),paperMat);scene.add(card);
+
+// ---------- shards ----------
+const toU=(x,y)=>[(x/CW-.5)*W,(.5-y/CH)*H];
+const cols=Math.max(7,Math.round(7*W/9)),rows=12,pts=[];
+for(let r=0;r<=rows;r++){pts[r]=[];for(let c=0;c<=cols;c++){let x=c/cols*CW,y=r/rows*CH;
+ if(c>0&&c<cols)x+=(rnd()-.5)*CW/cols*.8;if(r>0&&r<rows)y+=(rnd()-.5)*CH/rows*.8;
+ if(c===0)x=-60;if(c===cols)x=CW+60;if(r===0)y=-60;if(r===rows)y=CH+60;pts[r][c]=[x,y];}}
+const shards=[];const shardMat=new THREE.MeshLambertMaterial({map:paperTex,emissiveMap:emTex,emissive:new THREE.Color(1,1,1),emissiveIntensity:3});
+const edgeMat=new THREE.MeshLambertMaterial({color:'#cfc6ba'});
+function addShard(tri){
+ const P=tri.map(p=>toU(...p));const cx=(P[0][0]+P[1][0]+P[2][0])/3,cy=(P[0][1]+P[1][1]+P[2][1])/3;
+ const s=new THREE.Shape();s.moveTo(P[0][0]-cx,P[0][1]-cy);s.lineTo(P[1][0]-cx,P[1][1]-cy);s.lineTo(P[2][0]-cx,P[2][1]-cy);s.closePath();
+ const g=new THREE.ExtrudeGeometry(s,{depth:.07,bevelEnabled:false});g.translate(0,0,-.07);
+ const uv=g.attributes.uv,pos=g.attributes.position;
+ for(let i=0;i<uv.count;i++){uv.setXY(i,(pos.getX(i)+cx)/W+.5,(pos.getY(i)+cy)/H+.5);}
+ const m=new THREE.Mesh(g,[shardMat,edgeMat]);m.position.set(cx,cy,0);m.visible=false;scene.add(m);
+ // velocity: away from crack x≈0, toward camera
+ const side=Math.sign(cx)||1;const dist=Math.abs(cx);
+ shards.push({m,cx,cy,vx:side*(6+rnd()*8)*(1.3-dist/W),vy:(rnd()-.4)*5,vz:1+rnd()*4.5,
+  ax:(rnd()-.5)*8,ay:(rnd()-.5)*8,az:(rnd()-.5)*6,delay:dist/W*.12});
+}
+for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){const a=pts[r][c],b=pts[r][c+1],d=pts[r+1][c],e=pts[r+1][c+1];
+ if(rnd()<.5){addShard([a,b,e]);addShard([a,e,d]);}else{addShard([a,b,d]);addShard([b,e,d]);}}
+
+// ---------- lava shader ----------
+const lavaMat=new THREE.ShaderMaterial({uniforms:{uT:{value:0},uDark:{value:0},uBright:{value:1}},
+ vertexShader:`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+ fragmentShader:`varying vec2 vUv;uniform float uT,uDark,uBright;
+ float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+ float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
+ float fbm(vec2 p){float v=0.,a=.5;for(int i=0;i<6;i++){v+=a*n(p);p=p*2.03+vec2(1.7,9.2);a*=.5;}return v;}
+ vec3 pal(float x){vec3 c0=${glsl(G[0])},c1=${glsl(G[1])},c2=${glsl(G[2])},c3=${glsl(G[3])},c4=${glsl(G[4]||G[3])};
+  x=clamp(x,0.,1.);if(x<.25)return mix(c0,c1,x/.25);if(x<.5)return mix(c1,c2,(x-.25)/.25);if(x<.75)return mix(c2,c3,(x-.5)/.25);return mix(c3,c4,(x-.75)/.25);}
+ void main(){vec2 p=(vUv-.5)*vec2(${(CW/CH).toFixed(4)},1.)*4.6;float t=uT*.55;
+  vec2 q=vec2(fbm(p+t*.6),fbm(p+vec2(5.2,1.3)-t*.4));
+  vec2 r=vec2(fbm(p+3.*q+vec2(1.7,9.2)+t*.8),fbm(p+3.*q+vec2(8.3,2.8)-t*.5));
+  float f=fbm(p+3.*r);
+  vec3 col=pal(f*1.25-.1+length(q)*.25);
+  float veins=smoothstep(.66,.92,f);col+=${glsl(G[0])}*veins*.6;
+  col*=uBright;col=mix(col*col*1.15,col,.55);
+  float rad=length((vUv-vec2(.5,.47))*vec2(${(CW/CH).toFixed(4)},1.)*1.78);
+  vec3 dark=${glsl(B.dark)};
+  float m=smoothstep(.12,.75,rad)*uDark;
+  col=mix(col,dark,clamp(m+uDark*.55,0.,1.));
+  gl_FragColor=vec4(pow(col,vec3(2.2)),1.);}`});
+const lava=new THREE.Mesh(new THREE.PlaneGeometry(W*3.2,H*3.2),lavaMat);lava.position.z=-14;lava.visible=false;scene.add(lava);
+
+// ---------- 3D logo: extruded M only ----------
+const tile=new THREE.Group();scene.add(tile);
+// any single-colour SVG logo becomes a 3D mark: normalised to 3.6 world units, centred, Y flipped
+const svg=new SVGLoader().parse(await (await fetch(B.logo_svg_url)).text());
+const raw=svg.paths.flatMap(p=>SVGLoader.createShapes(p));
+if(!raw.length)throw new Error('logo_svg has no filled paths: convert strokes/text to outlines first');
+const box=new THREE.Box2();raw.forEach(sh=>sh.getPoints(24).forEach(p=>box.expandByPoint(p)));
+const bs=box.getSize(new THREE.Vector2()),bc=box.getCenter(new THREE.Vector2()),S=3.6/Math.max(bs.x,bs.y);
+const conv=(pts,cw)=>{const o=pts.map(p=>new THREE.Vector2((p.x-bc.x)*S,-(p.y-bc.y)*S));if(THREE.ShapeUtils.isClockWise(o)!==cw)o.reverse();return o;};
+const mShape=raw.map(sh=>{const e=sh.extractPoints(40);const n=new THREE.Shape(conv(e.shape,false));n.holes=e.holes.map(h=>new THREE.Path(conv(h,true)));return n;});
+const ext={depth:.55,bevelEnabled:true,bevelThickness:.16,bevelSize:.07,bevelSegments:8,curveSegments:48};
+const mGeo=new THREE.ExtrudeGeometry(mShape,ext);mGeo.translate(0,0,-.275);
+// brand gradient mapped across the logo mark
+const gcv=document.createElement('canvas');gcv.width=gcv.height=512;{const g=gcv.getContext('2d');const lg=g.createLinearGradient(0,0,512,512);
+ G.slice(0,4).forEach((c,i)=>lg.addColorStop([0,.28,.6,1][i],c));g.fillStyle=lg;g.fillRect(0,0,512,512);}
+const gradTex=new THREE.CanvasTexture(gcv);gradTex.colorSpace=THREE.SRGBColorSpace;
+{mGeo.computeBoundingBox();const bb=mGeo.boundingBox,uv=mGeo.attributes.uv,pos=mGeo.attributes.position;
+ for(let i=0;i<uv.count;i++)uv.setXY(i,(pos.getX(i)-bb.min.x)/(bb.max.x-bb.min.x),1-(bb.max.y-pos.getY(i))/(bb.max.y-bb.min.y));}
+const chrome=new THREE.MeshPhysicalMaterial({map:gradTex,metalness:.45,roughness:.3,envMap:ENV,envMapIntensity:.45,clearcoat:.8,clearcoatRoughness:.2,emissiveMap:gradTex,emissive:new THREE.Color(1,1,1),emissiveIntensity:.18});
+const mMesh=new THREE.Mesh(mGeo,chrome);tile.add(mMesh);
+const rimGeo=new THREE.ExtrudeGeometry(mShape,{depth:.3,bevelEnabled:true,bevelThickness:.05,bevelSize:.12,bevelSegments:4,curveSegments:48});rimGeo.translate(0,0,-.6);
+const rimMat=new THREE.MeshStandardMaterial({color:B.dark,emissive:G[1],emissiveIntensity:3,roughness:.5});
+const rimMesh=new THREE.Mesh(rimGeo,rimMat);tile.add(rimMesh);
+// colored lights to tint the chrome like the logo (orange left, magenta right)
+const lOr=new THREE.PointLight(G[1],0,14);lOr.position.set(-3,1.5,3);tile.add(lOr);
+const lMg=new THREE.PointLight(G[2],0,14);lMg.position.set(3,-1,3);tile.add(lMg);
+const lTop=new THREE.PointLight(G[0],0,12);lTop.position.set(0,3,2.5);tile.add(lTop);
+// soft glow card behind
+const gc=document.createElement('canvas');gc.width=gc.height=512;{const g=gc.getContext('2d');const rg=g.createRadialGradient(256,256,0,256,256,256);
+ rg.addColorStop(0,rgba(G[1],.55));rg.addColorStop(.4,rgba(G[2],.3));rg.addColorStop(1,rgba(G[3],0));g.fillStyle=rg;g.fillRect(0,0,512,512);}
+const glowM=new THREE.Mesh(new THREE.PlaneGeometry(9,9),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(gc),transparent:true,blending:THREE.AdditiveBlending,depthWrite:false}));
+glowM.position.z=-1.2;tile.add(glowM);
+// wordmark: transparent image if the brand has one, otherwise the brand name set in the display font
+let wmTex,ar;
+if(B.wordmark_url){wmTex=await new THREE.TextureLoader().loadAsync(B.wordmark_url);ar=wmTex.image.height/wmTex.image.width;}
+else{const c=document.createElement('canvas');c.width=1740;c.height=420;const g=c.getContext('2d');g.textAlign='center';g.textBaseline='middle';g.fillStyle='#fff';let px=300;g.font=`700 ${px}px ${FS}`;const w=g.measureText(B.name).width;if(w>1660)g.font=`700 ${px*1660/w}px ${FS}`;g.fillText(B.name,870,215);wmTex=new THREE.CanvasTexture(c);ar=420/1740;}
+wmTex.colorSpace=THREE.SRGBColorSpace;wmTex.anisotropy=8;
+const wmMat=new THREE.MeshBasicMaterial({map:wmTex,color:new THREE.Color(.82,.82,.82),transparent:true,depthWrite:false,opacity:0});
+const wmPlane=new THREE.Mesh(new THREE.PlaneGeometry(4.85,4.85*ar),wmMat);wmPlane.position.set(0,-2.55,.1);tile.add(wmPlane);
+tile.visible=false;
+
+// ---------- sparks ----------
+const NS=260,sp=[];const spGeo=new THREE.BufferGeometry();const spPos=new Float32Array(NS*3),spCol=new Float32Array(NS*3);
+const scols=[G[0],G[1],G[1],G[2],'#ffffff'].map(c=>new THREE.Color(c));
+for(let i=0;i<NS;i++){const a=rnd()*Math.PI*2,e=(rnd()-.5)*1.2;sp.push({dx:Math.cos(a)*Math.cos(e),dy:Math.sin(a)*Math.cos(e),dz:Math.sin(e)+.4,v:3+rnd()*9,t0:1.6+rnd()*.5,life:.7+rnd()*1.3,c:scols[Math.floor(rnd()*5)]});}
+spGeo.setAttribute('position',new THREE.BufferAttribute(spPos,3));spGeo.setAttribute('color',new THREE.BufferAttribute(spCol,3));
+const spark=new THREE.Points(spGeo,new THREE.PointsMaterial({size:.09,vertexColors:true,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false}));scene.add(spark);
+
+// ---------- post ----------
+const composer=new EffectComposer(renderer);composer.addPass(new RenderPass(scene,cam));
+const bloom=new UnrealBloomPass(new THREE.Vector2(CW,CH),.6,.5,.92);composer.addPass(bloom);composer.addPass(new OutputPass());
+
+window.render=function(t){
+ // camera
+ const push=eio(seg(t,0,1.6));const drift=seg(t,2,6.6);
+ const sh=t>1.6&&t<2.05?(1-seg(t,1.6,2.05))*.18:0;
+ cam.position.set(Math.sin(t*61)*sh+ .25*Math.sin(t*.6)*drift, Math.cos(t*47)*sh, Z0-1.4*push - 1.2*drift);
+ cam.lookAt(0,0,0);
+ cam.rotation.z=(1-push)*0.012+Math.sin(t*.5)*.004;
+ // paper starts as bright as the 2D cold scenes before it (no jump on the cut), then the light drops as tension builds
+ const day=1-eio(seg(t,.5,1.4));amb.intensity=.2+1.7*day;key.intensity=1.15+1.1*day;
+ // paper
+ const pre=t<1.6;
+ if(t<1.7){drawPaper(t);paperTex.needsUpdate=true;emTex.needsUpdate=true;}
+ card.visible=pre;card.scale.setScalar(1+.04*(1-push)); // hides the edges while the camera is tilted
+ card.position.x=t>1.2&&pre?Math.sin(t*80)*.015*seg(t,1.2,1.6):0;
+ paperMat.emissiveIntensity=shardMat.emissiveIntensity=1.2+1*seg(t,1.1,1.6);
+ // shards
+ const k=t-1.6;
+ shards.forEach(s=>{s.m.visible=!pre&&k<2.2;if(!s.m.visible)return;const tt=Math.max(0,k-s.delay);
+  s.m.position.set(s.cx+s.vx*tt,s.cy+s.vy*tt-4.5*tt*tt,s.vz*tt);
+  s.m.rotation.set(s.ax*tt,s.ay*tt,s.az*tt);});
+ // lava
+ lava.visible=!pre||t>1.55;lavaMat.uniforms.uT.value=t;
+ lavaMat.uniforms.uBright.value=1.25-0.25*seg(t,1.6,2.4);
+ lavaMat.uniforms.uDark.value=eio(seg(t,2.0,3.2))*0.92;
+ rim.intensity=t>1.6?60*(1-seg(t,1.6,2.6))+8:0;
+ // flash via exposure
+ renderer.toneMappingExposure=1+ (t>1.58?.8*Math.pow(1-seg(t,1.58,1.75),2):0);
+ bloom.strength=t<1.58?.5:.28+.55*(1-seg(t,1.62,2.4));bloom.threshold=t<1.58?.985:.95;
+ // tile
+ const lg=seg(t,2.05,2.85);tile.visible=lg>0;
+ const up=eio(seg(t,3.5,4.15));
+ const s=(lg>0?back(lg):0)*(1-.36*up);
+ tile.scale.setScalar(Math.max(s,0.001));
+ tile.position.set(0,up*4.6+ .35*Math.sin(t*1.4)*seg(t,2.8,4)*(1-up),2.2*(1-eo(lg)));
+ lOr.intensity=lMg.intensity=5*cl(lg*1.5);lTop.intensity=2.5*cl(lg*1.5);rimMat.emissiveIntensity=1.2+.4*Math.sin(t*3.2);glowM.material.opacity=cl(lg*1.4)*(.16+.04*Math.sin(t*2.4))*(1-.6*up);
+ tile.rotation.set(.35*(1-eo(lg))+.06*Math.sin(t*1.1),-1.1*(1-eo(lg))+.12*Math.sin(t*.8),0);
+ // sparks
+ for(let i=0;i<NS;i++){const p=sp[i];const kk=(t-p.t0)/p.life;let x=0,y=0,z=-50,b=0;
+  if(kk>=0&&kk<=1){const e=eo(kk);x=p.dx*p.v*e;y=p.dy*p.v*e-1.5*kk*kk;z=p.dz*p.v*e*.5;b=(1-kk)*1.6;}
+  spPos.set([x,y,z],i*3);spCol.set([p.c.r*b,p.c.g*b,p.c.b*b],i*3);}
+ spGeo.attributes.position.needsUpdate=true;spGeo.attributes.color.needsUpdate=true;
+ const w=eo(seg(t,2.9,3.45));
+ wmMat.opacity=w;wmPlane.position.y=-2.55-(1-w)*.4;
+ composer.render();
+ // ---- overlays ----
+ $('line').style.top=905*U+'px';
+ lineWords.forEach((e,i)=>{const x=eo(seg(t,3.95+i*.16,4.35+i*.16));
+  e.style.opacity=x;e.style.transform=`translateY(${(1-x)*60*U}px)`;e.style.filter=`blur(${(1-x)*8}px)`;});
+ const p=seg(t,4.6,5.1);const ps=p>0?back(p):0;
+ $('pillw').style.top=1085*U+'px';$('pillw').style.opacity=p>0&&SC.pill?1:0;
+ $('pillw').style.transform=`translateX(-50%) scale(${ps}) rotateX(${(1-eo(p))*40}deg)`;
+ $('shine').style.left=(-30+150*seg(t,5.2,5.9))+'%';
+ $('turb').setAttribute('seed',Math.floor(t*30)%60+1);
+};
+window.EVENTS=[{type:'swipe',t:.33},{type:'riser',t:.9,len:.7},{type:'impact',t:1.6},{type:'shimmer',t:2.1},{type:'whoosh',t:2.8},...lineWords.map((_,i)=>({type:'tick',t:3.95+i*.16})),...(SC.pill?[{type:'pop',t:4.65}]:[])];
+render(0);window.READY=true;
+</script></body></html>

@@ -1,0 +1,32 @@
+@import "tailwindcss";
+/* Brand tokens: change these values, nothing else, to re-skin the page. Keep text contrast at 4.5:1 or better. */
+@theme {
+  --color-paper: #f3f1ea;
+  --color-ink: #10231f;
+  --color-muted: #52625d;
+  --color-deep: #0b2a25;
+  --color-line: #d5d5c9;
+  --color-accent: #d9f26b;
+  --color-glow: #2c8f70;
+  --font-display: "El Messiri", "Cairo", sans-serif;
+  --font-body: "Cairo", sans-serif;
+  --radius-card: 1.25rem;
+}
+html { scroll-behavior: smooth; scroll-padding-top: 5rem; }
+body { background: var(--color-paper); color: var(--color-ink); font-family: var(--font-body); line-height: 1.8; }
+h1, h2, h3 { font-family: var(--font-display); font-weight: 700; line-height: 1.35; text-wrap: balance; }
+:focus-visible { outline: 3px solid var(--color-glow); outline-offset: 3px; border-radius: .4rem; }
+.on-dark :focus-visible { outline-color: var(--color-accent); }
+.wrap { width: min(72rem, 100% - 2.5rem); margin-inline: auto; }
+.btn { display: inline-flex; align-items: center; justify-content: center; min-height: 3.25rem; padding: .5rem 1.75rem; border-radius: .9rem; font-weight: 800; transition: transform .2s; text-align: center; }
+.btn:hover { transform: translateY(-2px); } .btn:active { transform: scale(.98); }
+.field { width: 100%; min-height: 3.25rem; padding: .5rem 1rem; border: 1.5px solid #8a968f; border-radius: .8rem; background: #fff; color: var(--color-ink); font-size: 1rem; }
+.field[aria-invalid="true"] { border-color: #b3261e; }
+/* static poster: what phones on data-saver, reduced motion and no-WebGL visitors see */
+.poster { background: repeating-linear-gradient(115deg, #0b2a25 0 22px, #11463b 22px 25px, #0e362e 25px 60px); }
+details summary { cursor: pointer; list-style: none; } details summary::-webkit-details-marker { display: none; }
+details[open] summary .plus { transform: rotate(45deg); } .plus { transition: transform .2s; }
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

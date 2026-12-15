@@ -1,0 +1,20 @@
+{
+  "format": "9:16",
+  "brand": {
+    "name": "Muster Haustechnik",
+    "gradient": ["#ffd27a", "#f59e0b", "#ea580c", "#9a3412", "#431407"],
+    "dark": "#140b05", "paper": "#ece8e1", "ink": "#1c1410",
+    "logo_svg": "neutral-mark.svg"
+  },
+  "audio": {"sfx_volume": 0.35},
+  "scenes": [
+    {"type": "hook", "dur": 3.2, "text": "Gute Arbeit… aber *wer findet Sie?*", "vo": "Gute Arbeit, aber wer findet Sie online?"},
+    {"type": "problem", "dur": 4.4, "title": "Jeden Tag dasselbe", "items": ["Anfragen über Umwege", "Website von 2012", "Anzeigen ohne Ergebnis"], "vo": "Jeden Tag dasselbe: Anfragen über Umwege, eine Website von 2012 und Anzeigen ohne Ergebnis."},
+    {"type": "chat", "dur": 4.4, "title": "Ein Kunde fragt…", "contact": "Neue Anfrage", "messages": [{"text": "Haben Sie diese Woche Zeit?"}, {"text": "Hallo? Noch da?"}, {"text": "Hat sich erledigt, danke."}], "vo": "Ein Kunde fragt, wartet und bucht woanders."},
+    {"type": "shift", "dur": 3.6, "old": "Es liegt am Handwerk", "new": "Es liegt am *Auftritt*", "vo": "Es liegt nicht am Handwerk. Es liegt am Auftritt."},
+    {"type": "pivot3d", "small": "Und die Arbeit…", "big": "bleibt gleich.", "line": "Wir ändern nur eins:", "pill": "wie Sie gefunden werden", "vo": "Ihre Arbeit bleibt gleich. Wir ändern nur eins: wie Sie gefunden werden."},
+    {"type": "steps", "dur": 5, "title": "So *funktioniert's*", "items": [{"title": "Verstehen", "text": "Ihre Kunden und Leistungen"}, {"title": "Sichtbar werden", "text": "Website und lokale Anzeigen"}, {"title": "Anfragen erhalten", "text": "direkt per Telefon oder Formular"}], "vo": "Wir verstehen Ihr Geschäft, machen Sie sichtbar, und die Anfragen kommen direkt zu Ihnen."},
+    {"type": "checks", "dur": 4, "title": "Und Sie *prüfen selbst*", "items": ["neue Anfragen pro Woche", "Kosten pro Anfrage", "Aufrufe Ihrer Seite"], "vo": "Und Sie prüfen selbst: neue Anfragen, Kosten pro Anfrage und Aufrufe."},
+    {"type": "cta", "dur": 4.5, "text": "20 Minuten Gespräch", "button": "Termin buchen", "sub": "unverbindlich", "vo": "Buchen Sie ein unverbindliches Gespräch von zwanzig Minuten."}
+  ]
+}
