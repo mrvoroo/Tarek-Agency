@@ -1,0 +1,23 @@
+{
+  "_note": "Server tools for the ElevenLabs Jarvis agent. Base URL = PUBLIC_BASE_URL. Every tool sends the header x-jarvis-secret.",
+  "tools": [
+    { "name": "get_briefing", "method": "POST", "path": "/jarvis/tools/get_briefing", "description": "Get the latest briefing text again.", "body": {} },
+    {
+      "name": "create_task", "method": "POST", "path": "/jarvis/tools/create_task",
+      "description": "Create work for an agent after Tarek confirmed the repeated instruction.",
+      "body": {
+        "agent": { "type": "string", "enum": ["inbox", "sales", "web-builder", "marketing", "qa-delivery", "finance", "client-success"] },
+        "type": { "type": "string", "description": "short snake_case task type, e.g. build_site, campaign_package, quote" },
+        "details": { "type": "string", "description": "what Tarek asked for, in his words" },
+        "priority": { "type": "integer", "description": "1 = most urgent, 9 = can wait. Default 3" }
+      }
+    },
+    { "name": "list_approvals", "method": "POST", "path": "/jarvis/tools/list_approvals", "description": "List the decisions waiting for Tarek.", "body": {} },
+    {
+      "name": "decide", "method": "POST", "path": "/jarvis/tools/decide",
+      "description": "Approve or reject one item after Tarek said so clearly.",
+      "body": { "approval_id": { "type": "string" }, "decision": { "type": "string", "enum": ["approved", "rejected"] } }
+    },
+    { "name": "numbers", "method": "POST", "path": "/jarvis/tools/numbers", "description": "Current numbers: leads, open tasks, approvals, AI spend.", "body": {} }
+  ]
+}

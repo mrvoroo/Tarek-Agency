@@ -35,6 +35,7 @@ const schema = z.object({
   // ElevenLabs (Jarvis voice). Without a key, voice is skipped and the briefing goes as text.
   ELEVENLABS_API_KEY: opt(),
   ELEVENLABS_VOICE_ID: opt(),
+  ELEVENLABS_MODEL_ID: z.string().default("eleven_multilingual_v2"),
   ELEVENLABS_AGENT_ID: opt(),
   ELEVENLABS_PHONE_NUMBER_ID: opt(), // only if Tarek chooses real phone calls later
   JARVIS_TOOL_SECRET: opt(), // shared secret ElevenLabs sends to /jarvis/tools/*
