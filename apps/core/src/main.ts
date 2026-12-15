@@ -9,6 +9,8 @@ import { registerHandlers } from "./handlers/index.js";
 import { registerExecutors } from "./executors.js";
 
 const log = logger("main");
+// Laptop: .env.local, then .env (the server gets its env from docker compose). Existing env vars win.
+for (const f of [".env.local", ".env"]) { try { process.loadEnvFile(f); } catch { /* file not there */ } }
 const config = loadConfig();
 const brain = await openBrain(config);
 const ctx = createCtx(config, brain);

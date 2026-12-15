@@ -12,6 +12,7 @@ import { registerExecutors } from "../apps/core/src/executors.js";
 import { buildBriefing } from "../apps/core/src/briefing.js";
 
 const root = path.resolve(import.meta.dirname, "..");
+for (const f of [".env.local", ".env"]) { try { process.loadEnvFile(path.join(import.meta.dirname, "..", f)); } catch { /* none */ } }
 const fixture = process.argv[2] ?? "zahnarzt-demo";
 const brief = JSON.parse(await readFile(path.join(root, "fixtures", "briefs", `${fixture}.json`), "utf8"));
 
