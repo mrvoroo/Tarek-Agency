@@ -7,8 +7,8 @@
 
 | Skill | مصدرها | Agent | الحالة |
 |---|---|---|---|
-| `web-design-system` | 🔌 أحمد | Web Builder | ⏳ مستنيين |
-| `web-build` | 🔌 أحمد | Web Builder | ⏳ مستنيين |
+| `agency-premium-web` | 🔌 أحمد (متخصص للوكالة) | Web Builder | ✅ وصل 15.12 |
+| `agency-pro-video` | 🔌 أحمد (متخصص للوكالة) | Marketing + Web Builder | ✅ وصل 15.12 |
 | `web-landing-copy` | 🔌 أحمد (لو موجودة) | Web Builder | ⏳ |
 | `ads-google-search` | 🔌 أحمد | Marketing | ⏳ مستنيين |
 | `ads-meta` | 🔌 أحمد | Marketing | ⏳ مستنيين |

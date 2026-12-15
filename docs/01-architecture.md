@@ -72,7 +72,7 @@
 | DB | Postgres 16 (Docker) | pgvector في يناير لو احتجنا ذاكرة |
 | Server | Hetzner Cloud CPX31 (4 vCPU / 8GB) — Nürnberg/Falkenstein | |
 | Reverse proxy + Previews | Caddy (HTTPS تلقائي) | `preview.<domain>/<slug>` |
-| مواقع العملاء | **Astro + Tailwind** (static) — يتحدد نهائيًا مع Skills أحمد | Static = سريع، Lighthouse عالي، استضافة رخيصة |
+| مواقع العملاء | **Next.js + React + Tailwind** (Skill أحمد) للـ Landing pages، ولكل نوع مشروع framework (شوف `skills/agency-premium-web/references/frameworks.md`) | |
 | QA | Playwright (screenshots desktop/mobile) + Lighthouse CI + axe-core | |
 | Voice | ElevenLabs Agents + Twilio | Outbound call API بـ `dynamic_variables` |
 | Chat/Approvals | Telegram Bot API | مجاني، أزرار inline |
@@ -119,8 +119,8 @@ Brief (Tally/Telegram) → Readiness Gate → Creative Brief → Sitemap + Germa
 - بيشتغل كـ Agent SDK session بـ `cwd = workspaces/<slug>` و Bash/Edit/Write مسموحين **جوه الفولدر ده بس** (hook يمنع أي path برّه).
 - Subagents: `copywriter-de`, `designer`, `builder`.
 - **Skills:**
-  - 🔌 `web-design-system` — (من أحمد) قواعد التصميم والـ components
-  - 🔌 `web-build` — (من أحمد) طريقة البناء/الـ framework/الـ templates
+  - ✅ `agency-premium-web` — (من أحمد، متخصص للوكالة) التصميم + البناء + Templates ألماني/عربي + QA
+  - ✅ `agency-pro-video` — (من أحمد، متخصص للوكالة) فيديوهات Hero وإعلانات
   - 🔌 `web-landing-copy` — (من أحمد لو موجود) Copywriting للـ conversion
   - ✍️ `web-legal-de` — Impressum/Datenschutz/Cookie Consent/Google Fonts محلي/WCAG AA
   - ✍️ `web-seo-local-de` — Local SEO + Meta + Schema.org

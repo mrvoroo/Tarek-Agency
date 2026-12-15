@@ -129,6 +129,21 @@ CLIENT INPUT → INPUT VALIDATION → DELIVERY JOB (DEL-001) → AI WORKFLOW
 
 ---
 
+## 4.5 تقييم الأجزاء الجاهزة من 10 (قاعدة أحمد: أكتر من 7 = نعتمده ونعدّل عليه)
+
+> تقييم أولي من مراجعة سريعة للكود يوم 15.12. هيتأكد لما ننقل كل جزء.
+
+| الجزء | التقييم | القرار |
+|---|---|---|
+| `auditor.ts` (فحص موقع بأمان + Observations) | **8/10** | ✅ نعتمده وننقله لـ `packages/tools/audit_website` ونزود الفحوصات الألمانية |
+| `providers.ts` → `searchPlaces` / `getPlace` | **7.5/10** | ✅ نعتمده للـ Sales Agent |
+| Prompts الكورس للـ Delivery Gates (قسم 03 صفحة 15) | **8/10** | ✅ نحولها لـ Skills: `delivery-readiness-gate` و `qa-website-checklist-de` |
+| Prompts الـ Ad Agency (Copy / Creative / Campaign Prep) | **8/10** | ✅ قواعدها تدخل في `CLAUDE.md` بتاع الـ Marketing Agent |
+| `Upgrades/` (follow-up، call prep، weekly report، onboarding، delivery tracker) | **7.5/10** | ✅ نستخدمها كـ Prompts للـ Sales و Client Success (من غير إرسال تلقائي) |
+| `schema.ts` (zod للـ Leads والمراحل) | **7/10** | ⚠️ مش أكتر من 7: نستلهم منه ونكتب schema الـ Brain بنفسنا |
+| `proposal.ts` (PDF بـ pdf-lib) | **6/10** | ❌ نكتب قالب Angebot ألماني جديد (نفس المكتبة) |
+| التطبيق كامل زي ما هو (Next.js + `workspace.json` محلي) | **5/10** | ❌ مش هنشغله؛ بنستخدم الـ Brain بتاعنا |
+
 ## 5. ليه فولدر Prosper AI مش هيترفع على GitHub
 
 - ~19 ألف ملف أغلبها `node_modules` و`.next` (مولّدة) و2 ملف zip (~15MB).
