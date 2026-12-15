@@ -1,0 +1,72 @@
+import { set, get, liveHooks } from "./store";
+import type { Task, ReviewItem, DeptId } from "./types";
+
+// Live mode: when the console is served by agency-core, it reads the real Brain through /console/api.
+// Anything without a backend yet (HR, mail) stays on the local demo data and says so in the UI.
+const BASE = (import.meta.env.VITE_API_BASE as string | undefined) ?? "api";
+let token = sessionStorage.getItem("console-token");
+
+async function call<T>(path: string, init?: RequestInit): Promise<T> {
+  const r = await fetch(`${BASE}/${path}`, { ...init, headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}), ...init?.headers } });
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error ?? `HTTP ${r.status}`);
+  return r.json() as Promise<T>;
+}
+
+export async function detectLive(): Promise<boolean> {
+  try {
+    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 1500);
+    const r = await fetch(`${BASE}/health`, { signal: ctl.signal }); clearTimeout(t);
+    if (!r.ok) return false;
+    const j = await r.json(); return j?.console === true;
+  } catch { return false; }
+}
+
+export async function liveLogin(email: string, password: string) {
+  const r = await call<{ token: string; user: { id: string; name: string; role: string; email: string } }>("login", { method: "POST", body: JSON.stringify({ email, password }) });
+  token = r.token; sessionStorage.setItem("console-token", r.token);
+  set((s) => {
+    s.mode = "live"; s.settings.simOn = false;
+    if (!s.users.some((u) => u.id === r.user.id)) s.users.push({ id: r.user.id, name: r.user.name, role: r.user.role as never, email: r.user.email, title: "", color: "#67e8f9", active: true });
+    s.me = r.user.id;
+  });
+  await pull();
+}
+
+interface LiveState {
+  tasks: { id: string; owner_agent: string; type: string; status: string; priority: number; payload: Record<string, unknown>; created_at: string; updated_at: string }[];
+  approvals: { id: string; action: string; summary: string; requested_by: string; approver: string; status: string; payload: Record<string, unknown>; created_at: string; reviewed_by: string | null }[];
+  spendByAgent: { agent: string; runs: number; cost: number }[];
+  flags: { agent: string; severity: "high" | "medium" | "low"; reason: string; detail: string }[];
+}
+
+const AGENT_DEPT: Record<string, DeptId> = { jarvis: "exec", manager: "exec", finance: "exec", inbox: "sales", sales: "sales", "web-builder": "dev", marketing: "marketing", "qa-delivery": "qa", "client-success": "delivery" };
+const STAGE: Record<string, Task["stage"]> = { queued: "queued", running: "running", done: "done", failed: "failed", needs_information: "needs_info", waiting_approval: "review" };
+
+/** Replaces the demo tasks/approvals/spend with the Brain's. */
+export async function pull() {
+  const l = await call<LiveState>("state");
+  set((s) => {
+    s.tasks = l.tasks.map((t) => {
+      const dept = AGENT_DEPT[t.owner_agent] ?? "sales";
+      return { id: t.id, title: String(t.payload.title ?? t.payload.details ?? t.type), client: String(t.payload.client ?? "—"), kind: "internal", dept, agent: t.owner_agent, stage: STAGE[t.status] ?? "queued", priority: Math.min(5, Math.max(1, t.priority)) as Task["priority"], progress: t.status === "done" ? 100 : t.status === "running" ? 50 : 0, pipeline: [dept], step: 0, createdAt: t.created_at, updatedAt: t.updated_at, history: [], createdBy: "brain", needs: t.status === "needs_information" ? String(t.payload.missing ?? "") : undefined };
+    });
+    s.reviews = l.approvals.map((a): ReviewItem => ({ id: a.id, taskId: null, kind: a.action.includes("publish") ? "publish" : a.action.includes("quote") ? "quote" : a.action.includes("email") ? "email" : "preview", title: a.summary, client: String(a.payload.client ?? "—"), preparedBy: a.requested_by, summaryAr: a.summary, contentDe: String(a.payload.text ?? a.payload.body ?? JSON.stringify(a.payload, null, 2)), checklist: [], status: a.status === "pending" ? (a.reviewed_by ? "checked" : "pending") : a.status === "executed" ? "sent" : (a.status as ReviewItem["status"]), needsOwner: a.approver === "tarek", createdAt: a.created_at, log: [] }));
+    for (const a of s.agents) { const sp = l.spendByAgent.find((x) => x.agent === a.id); a.costTodayUsd = sp?.cost ?? 0; a.status = s.tasks.some((t) => t.agent === a.id && t.stage === "running") ? "working" : a.kind === "planned" ? "planned" : "idle"; a.currentTaskId = s.tasks.find((t) => t.agent === a.id && t.stage === "running")?.id ?? null; }
+    s.flags = l.flags.map((f, i) => ({ id: `LF-${i}`, agentId: f.agent, severity: f.severity, reason: f.reason, detail: f.detail, at: new Date().toISOString(), status: "open" }));
+  });
+}
+
+export async function liveDecide(id: string, decision: "check" | "approve" | "reject", note?: string) {
+  await call(`approvals/${id}`, { method: "POST", body: JSON.stringify({ decision, note }) });
+  await pull();
+}
+
+export async function liveInstruct(agent: string, text: string) {
+  await call("instruct", { method: "POST", body: JSON.stringify({ agent, text }) });
+  await pull();
+}
+
+export const isLive = () => get().mode === "live";
+
+liveHooks.decide = liveDecide;
+liveHooks.instruct = liveInstruct;
