@@ -9,3 +9,5 @@ Ai Agency
 .env
 .env.*
 !.env.example
+apps/console/node_modules
+apps/console/dist

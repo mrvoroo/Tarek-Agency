@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { site } from "@/content/site";
 import HeroArt from "@/components/HeroArt";
 import LeadForm from "@/components/LeadForm";
@@ -68,7 +69,7 @@ export default function Page() {
         </div></section>
       </main>
 
-      <footer className="on-dark bg-deep pb-8 text-white/80"><div className="wrap flex flex-wrap justify-between gap-4 border-t border-white/15 pt-6 text-sm"><span>© {s.name}</span><span className="flex gap-6"><a href="/impressum" className="underline">Impressum</a><a href="/datenschutz" className="underline">{s.privacy.title}</a></span></div></footer>
+      <footer className="on-dark bg-deep pb-8 text-white/80"><div className="wrap flex flex-wrap justify-between gap-4 border-t border-white/15 pt-6 text-sm"><span>© {s.name}</span><span className="flex gap-6"><Link href="/impressum" className="underline">Impressum</Link><Link href="/datenschutz" className="underline">{s.privacy.title}</Link></span></div></footer>
       <StickyBar />
     </>
   );

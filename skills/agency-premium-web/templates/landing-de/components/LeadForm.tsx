@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { site } from "@/content/site";
 import { normalizeContact, track } from "@/lib/lead";
 import { WhatsApp } from "./Cta";
@@ -46,7 +47,7 @@ export default function LeadForm() {
       <label className="grid gap-1 font-extrabold">Telefon oder E-Mail<input className="field font-normal" name="phone" type="text" autoComplete="tel" placeholder="0171 1234567 oder name@firma.de" maxLength={120} {...bad("phone")} /></label>
       <label className="grid gap-1 font-extrabold">{f.question}<select className="field font-normal" name="need" defaultValue="" {...bad("need")}><option value="" disabled>Bitte wählen</option>{f.options.map((o) => <option key={o}>{o}</option>)}</select></label>
       <div className="absolute -z-10 h-0 w-0 overflow-hidden" aria-hidden><input name="website" tabIndex={-1} autoComplete="off" /></div>
-      <label className="flex items-start gap-3 text-sm"><input type="checkbox" name="consent" className="mt-1 size-5 shrink-0 accent-glow" {...bad("consent")} /><span>{f.consent} <a className="underline" href="/datenschutz">Datenschutzerklärung</a></span></label>
+      <label className="flex items-start gap-3 text-sm"><input type="checkbox" name="consent" className="mt-1 size-5 shrink-0 accent-glow" {...bad("consent")} /><span>{f.consent} <Link className="underline" href="/datenschutz">Datenschutzerklärung</Link></span></label>
       <p id="form-error" role="alert" className="min-h-6 text-sm font-extrabold text-[#b3261e]">{err?.msg}</p>
       <button className="btn bg-deep text-white disabled:opacity-60" disabled={state === "sending"}>{state === "sending" ? "Wird gesendet…" : f.submit}</button>
     </form>

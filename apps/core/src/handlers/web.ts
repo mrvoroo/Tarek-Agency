@@ -45,7 +45,8 @@ export const buildSiteHandler: Handler = async (ctx, task) => {
     });
   }
 
-  const build = await buildSite(dir, { NEXT_PUBLIC_SITE_URL: siteUrl(ctx, brief.slug), NEXT_PUBLIC_LEAD_ENDPOINT: leadEndpoint(ctx, brief.slug) });
+  // The preview is served at preview.<domain>/<slug>/, so the build gets that sub-path for its assets and links.
+  const build = await buildSite(dir, { NEXT_PUBLIC_SITE_URL: siteUrl(ctx, brief.slug), NEXT_PUBLIC_LEAD_ENDPOINT: leadEndpoint(ctx, brief.slug), NEXT_BASE_PATH: `/${brief.slug}` });
   if (!build.ok) return { status: "failed", result: { error: "build failed", log: build.log.slice(-1500), delivery_id: deliveryId } };
 
   await ctx.brain.saveArtifact({ project_id: projectId, task_id: task.id, kind: "site", path: build.outDir, meta: { slug: brief.slug } });
@@ -61,7 +62,7 @@ export const buildSiteHandler: Handler = async (ctx, task) => {
  */
 export const qaSiteHandler: Handler = async (ctx, task) => {
   const p = task.payload as { delivery_id: string; project_id: string; slug: string; out_dir: string; workspace: string };
-  const report = await qaStaticSite(p.out_dir, path.join(p.workspace, "qa"), ctx.config.BROWSER_EXECUTABLE);
+  const report = await qaStaticSite(p.out_dir, path.join(p.workspace, "qa"), ctx.config.BROWSER_EXECUTABLE, `/${p.slug}`);
   let verdict: "PASS" | "REVISE" | "HUMAN_REVIEW" = report.status === "FAIL" ? "REVISE" : report.status;
   let notes = report.checks.filter((c) => !c.ok).map((c) => `${c.id}: ${c.detail}`).join("\n");
 
@@ -85,13 +86,17 @@ export const qaSiteHandler: Handler = async (ctx, task) => {
     return { status: "done", result: { verdict, notes } };
   }
 
-  if (verdict === "PASS") {
+  // Whatever the verdict, the delivery now waits for a human on the console's preview page (screenshots + checks).
+  // Hard failures stay visible there and block "approve"; PASS/HUMAN_REVIEW also ask Ahmad to publish the noindex preview.
+  await ctx.brain.updateDelivery(p.delivery_id, { stage: "review" });
+  if (verdict !== "REVISE") {
     await ctx.approvals.request({
       action: "publish_preview", approver: "ahmad", requested_by: "qa-delivery", task_id: null,
-      summary: `${p.delivery_id} عدّى الـ QA. أنشر الـ Preview (${p.slug})؟`,
-      payload: { slug: p.slug, build_dir: p.out_dir, delivery_id: p.delivery_id },
+      summary: verdict === "PASS" ? `${p.delivery_id} عدّى الـ QA. أنشر الـ Preview (${p.slug})؟` : `${p.delivery_id} محتاج مراجعة بشرية (${p.slug}). أنشر الـ Preview عشان طارق يشوفه؟`,
+      payload: { slug: p.slug, delivery_id: p.delivery_id },
     });
-  } else {
+  }
+  if (verdict !== "PASS") {
     await ctx.notifier.send("ahmad", `🔎 ${p.delivery_id} (${p.slug}) محتاج مراجعة منك: ${verdict}\n${notes.slice(0, 800)}\nالصور في ${path.join(p.workspace, "qa")}`);
   }
   await ctx.brain.log("qa-delivery", `${p.delivery_id}: ${verdict}`);

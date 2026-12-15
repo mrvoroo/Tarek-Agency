@@ -16,7 +16,11 @@
     "test": "vitest run",
     "sync-skills": "tsx scripts/sync-skills.ts",
     "migrate": "tsx packages/brain/src/cli-migrate.ts",
-    "demo": "tsx scripts/demo.ts"
+    "demo": "tsx scripts/demo.ts",
+    "console:install": "npm ci --prefix apps/console",
+    "console:dev": "npm run dev --prefix apps/console",
+    "console:build": "npm run build --prefix apps/console",
+    "console:user": "tsx scripts/console-user.ts"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",

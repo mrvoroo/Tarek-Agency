@@ -63,9 +63,16 @@ export async function scaffoldSite(brief: Brief, workspacesDir: string, opts: { 
 
 export interface CmdResult { code: number; out: string }
 
+/** Only what a build needs (PATH, locale, temp, home). No tokens, no DATABASE_URL. */
+export function safeEnv(): Record<string, string> {
+  const keep = ["PATH", "Path", "HOME", "USERPROFILE", "TMPDIR", "TEMP", "TMP", "LANG", "LC_ALL", "TZ", "SystemRoot", "ComSpec", "APPDATA", "LOCALAPPDATA", "NODE_ENV", "npm_config_cache"];
+  return Object.fromEntries(keep.filter((k) => process.env[k] !== undefined).map((k) => [k, process.env[k] as string]));
+}
+
 export function run(cmd: string, args: string[], cwd: string, env: Record<string, string> = {}, timeoutMs = 600_000): Promise<CmdResult> {
   return new Promise((resolve) => {
-    const p = spawn(cmd, args, { cwd, env: { ...process.env, ...env }, shell: process.platform === "win32" });
+    // Builds run code from the client workspace: they get a minimal env, never the server's secrets.
+    const p = spawn(cmd, args, { cwd, env: { ...safeEnv(), ...env }, shell: process.platform === "win32" });
     let out = "";
     const add = (d: Buffer) => { out = (out + d.toString()).slice(-20_000); };
     p.stdout.on("data", add); p.stderr.on("data", add);
