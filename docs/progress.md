@@ -1,5 +1,15 @@
 # Progress
 
+## 15.12.2026 (evening): the console (agency OS) + the interactive office
+
+**Built and tested (21 tests pass, console builds, live login checked against agency-core)**
+- `apps/console`: dashboard, office (reference art cleaned and upscaled, live overlays, zoom per department, moving agents, ops TV), Jarvis chat, chat with any agent, review gate, email portal (summaries only), departments in workflow order, tasks, Manager page, employees, leave, payroll records (no tax math), users and roles, integrations with a slot for every missing key, step-by-step guide with screenshots.
+- `apps/core`: `/console/api/*` (login, state, review check → final approval, instructions as tasks, manager report), serves the built console at `/console/`, Manager checks every 15 minutes.
+- `packages/brain`: migration `002_console.sql` (console users, reviewed_by on approvals, manager flags, agent messages, employees, leave, payslips, mail summaries).
+- Docker builds the console; Caddy serves it on `app.<domain>`.
+
+**Next (phase 2)**: Gmail into the email portal, HR saved to the DB from the console, user management from the screen, 4K art per department.
+
 ## 15.12.2026 (afternoon): the system runs locally without any keys
 
 **Built and tested (15 tests pass, `npm run demo` passes)**

@@ -14,3 +14,11 @@ preview.{$DOMAIN} {
 	file_server
 	header X-Robots-Tag "noindex, nofollow"
 }
+
+# Console: the agency's control room (login required, not indexed)
+app.{$DOMAIN} {
+	redir / /console/ 302
+	reverse_proxy core:8080
+	header X-Robots-Tag "noindex, nofollow"
+	header -Server
+}

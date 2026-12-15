@@ -4,6 +4,7 @@ import { logger } from "@agency/shared";
 import type { Ctx } from "./context.js";
 import { handleUpdate, type TgUpdate } from "./bot.js";
 import { registerJarvisTools } from "./jarvis-tools.js";
+import { registerConsole } from "./console-api.js";
 
 const log = logger("server");
 
@@ -53,5 +54,6 @@ export function buildServer(ctx: Ctx) {
   });
 
   registerJarvisTools(app, ctx);
+  registerConsole(app, ctx);
   return app;
 }

@@ -14,6 +14,9 @@ export interface NewTask {
   created_by?: string;
 }
 
+export interface ConsoleUser { id: string; email: string; name: string; role: string; pass_hash: string; active: boolean; created_at: string }
+export interface ManagerFlagRow { id: string; agent: string; severity: "high" | "medium" | "low"; reason: string; detail: string; status: string; created_at: string }
+
 export interface RunRecord {
   agent: string;
   task_id?: string | null;
@@ -190,6 +193,65 @@ export class Brain {
 
   async saveArtifact(a: { project_id?: string | null; task_id?: string | null; kind: string; path: string; meta?: Record<string, unknown> }) {
     await this.db.query(`INSERT INTO artifacts (id, project_id, task_id, kind, path, meta) VALUES ($1,$2,$3,$4,$5,$6::jsonb)`, [id("art"), a.project_id ?? null, a.task_id ?? null, a.kind, a.path, j(a.meta)]);
+  }
+
+  // ---------- console: users, human review, manager flags, agent chat ----------
+  async createConsoleUser(u: { email: string; name: string; role: string; pass_hash: string }) {
+    const [row] = await this.db.query<ConsoleUser>(
+      `INSERT INTO console_users (id, email, name, role, pass_hash) VALUES ($1,lower($2),$3,$4,$5) RETURNING *`,
+      [id("usr"), u.email, u.name, u.role, u.pass_hash],
+    );
+    return row;
+  }
+  async consoleUserByEmail(email: string) {
+    return (await this.db.query<ConsoleUser>(`SELECT * FROM console_users WHERE email=lower($1)`, [email]))[0] ?? null;
+  }
+  async consoleUser(userId: string) {
+    return (await this.db.query<ConsoleUser>(`SELECT * FROM console_users WHERE id=$1`, [userId]))[0] ?? null;
+  }
+  async countConsoleUsers() {
+    return Number((await this.db.query<{ n: number }>(`SELECT COUNT(*)::int AS n FROM console_users`))[0]?.n ?? 0);
+  }
+
+  /** A staff reviewer checked the output. Only pending approvals can be checked. */
+  async markReviewed(approvalId: string, by: string, note?: string) {
+    const rows = await this.db.query<Approval>(`UPDATE approvals SET reviewed_by=$2, reviewed_at=now(), review_note=$3 WHERE id=$1 AND status='pending' RETURNING *`, [approvalId, by, note ?? null]);
+    return rows[0] ?? null;
+  }
+
+  async recentApprovals(limit = 50) {
+    return this.db.query<Approval & { reviewed_by: string | null }>(`SELECT * FROM approvals ORDER BY created_at DESC LIMIT $1`, [limit]);
+  }
+
+  async recentTasks(limit = 100) {
+    return this.db.query<Task>(`SELECT * FROM tasks ORDER BY updated_at DESC LIMIT $1`, [limit]);
+  }
+
+  /** Raw numbers per agent for the Manager's rules (apps/core/src/manager.ts). */
+  async agentFacts() {
+    const failed = await this.db.query<{ agent: string; n: number }>(`SELECT owner_agent AS agent, COUNT(*)::int AS n FROM tasks WHERE status='failed' AND updated_at >= now() - interval '1 day' GROUP BY owner_agent`);
+    const stuck = await this.db.query<{ agent: string; id: string; type: string; hours: number }>(`SELECT owner_agent AS agent, id, type, EXTRACT(EPOCH FROM (now() - updated_at))::float / 3600 AS hours FROM tasks WHERE status='running' AND updated_at < now() - interval '3 hours'`);
+    const needsInfo = await this.db.query<{ agent: string; n: number }>(`SELECT owner_agent AS agent, COUNT(*)::int AS n FROM tasks WHERE status='needs_information' GROUP BY owner_agent`);
+    const runs = await this.db.query<{ agent: string; total: number; errors: number; cost: number }>(`SELECT agent, COUNT(*)::int AS total, COUNT(*) FILTER (WHERE status <> 'ok')::int AS errors, COALESCE(SUM(cost_usd),0)::float AS cost FROM agent_runs WHERE created_at >= now() - interval '1 day' GROUP BY agent`);
+    return { failed, stuck, needsInfo, runs, spendToday: await this.spendTodayUsd() };
+  }
+
+  async openFlags() {
+    return this.db.query<ManagerFlagRow>(`SELECT * FROM manager_flags WHERE status <> 'resolved' ORDER BY created_at DESC`);
+  }
+  /** Adds a flag unless the same agent already has an open one with the same reason. Returns it only when new. */
+  async raiseFlag(f: { agent: string; severity: string; reason: string; detail: string }) {
+    const dup = await this.db.query(`SELECT id FROM manager_flags WHERE agent=$1 AND reason=$2 AND status <> 'resolved'`, [f.agent, f.reason]);
+    if (dup.length) return null;
+    const [row] = await this.db.query<ManagerFlagRow>(`INSERT INTO manager_flags (id, agent, severity, reason, detail) VALUES ($1,$2,$3,$4,$5) RETURNING *`, [id("flg"), f.agent, f.severity, f.reason, f.detail]);
+    return row;
+  }
+  async setFlagStatus(flagId: string, status: "reported" | "resolved") {
+    await this.db.query(`UPDATE manager_flags SET status=$2 WHERE id=$1`, [flagId, status]);
+  }
+
+  async addAgentMessage(m: { agent: string; sender: string; body: string; task_id?: string | null }) {
+    await this.db.query(`INSERT INTO agent_messages (id, agent, sender, body, task_id) VALUES ($1,$2,$3,$4,$5)`, [id("amsg"), m.agent, m.sender, m.body, m.task_id ?? null]);
   }
 
   // ---------- numbers for the briefing ----------
