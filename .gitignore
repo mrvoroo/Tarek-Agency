@@ -1,0 +1,27 @@
+# Course material (paid content, ~19k files) — stays local only
+Prosper Ai/
+Ai Agency/
+*.zip
+
+# Client work and runtime data
+workspaces/
+data/
+*.log
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Node
+node_modules/
+.next/
+dist/
+.turbo/
+coverage/
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
