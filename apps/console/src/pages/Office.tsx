@@ -8,6 +8,7 @@ import { AgentAvatar, Icon, Progress, StatusBadge, StageBadge } from "../compone
 import { openAgent } from "../components/AgentChat";
 import { ago, cx } from "../lib/format";
 import { go, href, useRoute } from "../lib/router";
+import { tx, dir } from "../i18n";
 
 const ASPECT = 16 / 9;
 const IMG_SMALL = "./office/hq-2k.webp";
@@ -15,7 +16,7 @@ const IMG_BIG = "./office/hq-5k.webp";
 /** Walking speed in percent of the office width per second. */
 const SPEED = 6.5;
 const STATUS_COLOR: Record<string, string> = { working: "#34d399", error: "#fb7185", idle: "#94a3b8", waiting: "#fbbf24", planned: "#a78bfa", offline: "#64748b" };
-const STATUS_AR: Record<string, string> = { working: "شغال", error: "فيه مشكلة", idle: "فاضي", waiting: "مستني", planned: "قريب", offline: "مقفول" };
+const STATUS_AR: Record<string, string> = { working: tx("شغال"), error: tx("فيه مشكلة"), idle: tx("فاضي"), waiting: tx("مستني"), planned: tx("قريب"), offline: tx("مقفول") };
 
 /** Where an agent should stand right now (visual only). Working: at its desk. Idle: lounge. Planned: its future desk, as a hologram. */
 function targetOf(a: Agent, i: number, s: State): { p: Pt; room: DeptId } {
@@ -182,7 +183,7 @@ export default function Office() {
       <div ref={stage} className="office-stage flex-1" style={{ minHeight: 420 }} onMouseMove={onMove} onMouseLeave={() => setPar({ x: 0, y: 0 })}>
         <div className="office-par" style={{ transform: focus ? "none" : `translate(${par.x}px, ${par.y}px)` }}>
           <div className={cx("office-world", scene && "dim")} style={{ left: box.x, top: box.y, width: box.w, height: box.h, transform, containerType: "size" }}>
-            <img src={big ? IMG_BIG : IMG_SMALL} alt="مبنى الوكالة: مكتب المدير فوق، وتحته الأقسام بترتيب الشغل لحد التسليم" draggable={false} />
+            <img src={big ? IMG_BIG : IMG_SMALL} alt={tx("مبنى الوكالة: مكتب المدير فوق، وتحته الأقسام بترتيب الشغل لحد التسليم")} draggable={false} />
 
             {/* the Brain: the core that every department reads and writes */}
             <div className={cx("core", recent.length > 0 && "hot")} style={{ left: `${SPINE.x}%`, top: `${SPINE.y - 6}%` }} aria-hidden><i /><i /><i /></div>
@@ -192,7 +193,7 @@ export default function Office() {
               <button key={dep.id} className={cx("hotspot", focus === dep.id && "on", focus && focus !== dep.id && "opacity-0 pointer-events-none")}
                 style={{ left: `${dep.hotspot.x}%`, top: `${dep.hotspot.y}%`, width: `${dep.hotspot.w}%`, height: `${dep.hotspot.h}%` }}
                 onMouseEnter={() => { const sc = SCENES[dep.id]; if (sc) { const j = new Image(); j.src = `./scenes/${sc.img}.webp`; } }}
-                onClick={() => go(focus === dep.id ? "office" : `office/${dep.id}`)} aria-label={`افتح ${dep.name}`} />
+                onClick={() => go(focus === dep.id ? "office" : `office/${dep.id}`)} aria-label={tx("افتح {0}", [dep.name])} />
             ))}
 
             {/* hand-offs: a beam of light runs along the walkways from room to room through the Brain */}
@@ -214,14 +215,14 @@ export default function Office() {
 
         {/* toolbar */}
         <div className="absolute top-3 left-3 z-30 flex gap-2">
-          <button className="btn btn-ghost btn-sm glass" onClick={() => setMode((m) => (m === "body" ? "head" : "body"))} title="شكل الإيجنتس في المكتب">
-            {mode === "body" ? <ScanFace size={15} /> : <Bot size={15} />}<span className="hidden sm:inline">{mode === "body" ? "رؤوس بس" : "روبوتات كاملة"}</span>
+          <button className="btn btn-ghost btn-sm glass" onClick={() => setMode((m) => (m === "body" ? "head" : "body"))} title={tx("شكل الإيجنتس في المكتب")}>
+            {mode === "body" ? <ScanFace size={15} /> : <Bot size={15} />}<span className="hidden sm:inline">{mode === "body" ? tx("رؤوس بس") : tx("روبوتات كاملة")}</span>
           </button>
-          <button className="btn btn-ghost btn-sm glass" onClick={() => setLabels((v) => !v)}>{labels ? <EyeOff size={15} /> : <Eye size={15} />}<span className="hidden lg:inline">{labels ? "إخفاء الأسامي" : "إظهار الأسامي"}</span></button>
-          <button className="btn btn-ghost btn-sm glass" onClick={() => setAngles(true)}><Rotate3d size={15} /><span className="hidden lg:inline">زوايا تانية</span></button>
-          <button className="btn btn-ghost btn-sm glass" onClick={() => setFull((v) => !v)} aria-label="ملء الشاشة">{full ? <Minimize2 size={15} /> : <Maximize2 size={15} />}</button>
+          <button className="btn btn-ghost btn-sm glass" onClick={() => setLabels((v) => !v)}>{labels ? <EyeOff size={15} /> : <Eye size={15} />}<span className="hidden lg:inline">{labels ? tx("إخفاء الأسامي") : tx("إظهار الأسامي")}</span></button>
+          <button className="btn btn-ghost btn-sm glass" onClick={() => setAngles(true)}><Rotate3d size={15} /><span className="hidden lg:inline">{tx("زوايا تانية")}</span></button>
+          <button className="btn btn-ghost btn-sm glass" onClick={() => setFull((v) => !v)} aria-label={tx("ملء الشاشة")}>{full ? <Minimize2 size={15} /> : <Maximize2 size={15} />}</button>
         </div>
-        {!focus && <div className="absolute top-3 right-3 z-30 hidden md:block glass rounded-xl px-3 py-2 text-xs text-soft"><span className="font-semibold text-ink">المكتب لايف</span> · دوس على أي قسم يعمل زووم · دوس على أي روبوت تكلمه</div>}
+        {!focus && <div className="absolute top-3 right-3 z-30 hidden md:block glass rounded-xl px-3 py-2 text-xs text-soft"><span className="font-semibold text-ink">{tx("المكتب لايف")}</span>{" "}{tx("· دوس على أي قسم يعمل زووم · دوس على أي روبوت تكلمه")}</div>}
 
         {d && <RoomPanel d={d} s={s} width={panelW} narrow={narrow} />}
       </div>
@@ -248,7 +249,7 @@ function Robot({ a, mode, hidden, refCb }: { a: Agent; mode: Mode; hidden: boole
         <span className="headpin"><img src={head(key)} alt="" draggable={false} style={{ filter: filter || undefined }} /><span className="pip" style={{ background: STATUS_COLOR[a.status] }} /></span>
         <span className="stem" />
       </>}
-      <span className="tag">{a.name}{planned ? " (قريب)" : ""}</span>
+      <span className="tag">{a.name}{planned ? tx(" (قريب)") : ""}</span>
     </button>
   );
 }
@@ -287,7 +288,7 @@ function DeptScene({ d, s, area, mode }: { d: Department; s: State; area: { left
   return (
     <div className="scene" style={{ left: area.left + (area.width - W) / 2, top: area.top + (area.height - H) / 2, width: W, height: H, ["--c" as string]: d.color }}>
       <div className="absolute" style={{ left: ox, top: oy, width: Wi, height: Hi }}>
-        <img className="scene-img" src={src} alt={`${d.name} من قريب`} draggable={false} />
+        <img className="scene-img" src={src} alt={tx("{0} من قريب", [d.name])} draggable={false} />
         {who.slice(0, sc.spots.length).map((a, i) => <SceneRobot key={a.id} a={a} at={sc.spots[i]} h={sc.h} i={i} mode={mode} s={s} />)}
       </div>
       <div className="scene-vignette" />
@@ -296,8 +297,8 @@ function DeptScene({ d, s, area, mode }: { d: Department; s: State; area: { left
         <span className="glass rounded-xl px-3 py-1.5 font-bold text-ink">
           {d.order > 0 && d.order < 8 && <span className="num me-2 rounded-full px-1.5 text-xs" style={{ background: d.color, color: "#04121a" }}>{d.order}</span>}{d.name}
         </span>
-        {away.length > 0 && <span className="glass rounded-xl px-3 py-1.5 text-xs text-soft">في الاستراحة: {away.map((a) => a.name).join("، ")}</span>}
-        {!who.length && <span className="glass rounded-xl px-3 py-1.5 text-xs text-soft">مفيش حد على مكتبه دلوقتي</span>}
+        {away.length > 0 && <span className="glass rounded-xl px-3 py-1.5 text-xs text-soft">{tx("في الاستراحة:")}{" "}{away.map((a) => a.name).join(tx("، "))}</span>}
+        {!who.length && <span className="glass rounded-xl px-3 py-1.5 text-xs text-soft">{tx("مفيش حد على مكتبه دلوقتي")}</span>}
       </div>}
     </div>
   );
@@ -314,7 +315,7 @@ function SceneRobot({ a, at, h, i, mode, s }: { a: Agent; at: Pt; h: number; i: 
       <span className="body"><img src={mode === "head" ? head(key) : sprite(key, "front")} alt="" draggable={false} style={{ filter: filter || undefined }} /></span>
       <span className="stag glass text-[.72rem]">
         <span className="flex items-center gap-1.5 font-bold text-ink"><span className="inline-block size-[7px] rounded-full" style={{ background: STATUS_COLOR[a.status] }} />{a.name}</span>
-        <span className="block text-muted">{planned ? `قريب: ${a.waitingFor ?? ""}` : t ? <span className="de">{t.id} · {Math.round(t.progress)}%</span> : STATUS_AR[a.status]}</span>
+        <span className="block text-muted">{planned ? tx("قريب: {0}", [a.waitingFor ?? ""]) : t ? <span className="de">{t.id} · {Math.round(t.progress)}%</span> : STATUS_AR[a.status]}</span>
         {t && <span className="mt-1 block h-[3px] overflow-hidden rounded-full bg-line"><span className="block h-full rounded-full transition-[width] duration-700" style={{ width: `${t.progress}%`, background: a.color }} /></span>}
       </span>
     </button>
@@ -327,7 +328,7 @@ function SceneScreen({ d, s, at }: { d: Department; s: State; at: { x: number; y
     <div className="glass scan absolute z-[50] overflow-hidden rounded-xl p-3 fade-in" style={{ left: at.x, top: at.y, width: at.w, transform: "translate(-50%,-50%)", borderColor: d.color + "99", boxShadow: `0 0 40px -8px ${d.color}` }}>
       <div className="flex items-center justify-between text-xs font-bold" style={{ color: d.color }}><span className="flex items-center gap-1.5"><span className="pulse-dot size-1.5 rounded-full bg-bad" />{d.short} · LIVE</span><span className="num">{new Date().toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}</span></div>
       <div className="mt-2 grid grid-cols-3 gap-1.5 text-center text-[.66rem]">
-        {[["شغال", c.running, "#34d399"], ["مستني", c.queued, "#e8eef8"], ["مراجعة", c.review, "#a78bfa"]].map(([l, v, col]) => (
+        {[[tx("شغال"), c.running, "#34d399"], [tx("مستني"), c.queued, "#e8eef8"], [tx("مراجعة"), c.review, "#a78bfa"]].map(([l, v, col]) => (
           <div key={l as string} className="rounded-lg bg-bg/60 py-1"><div className="num text-base font-bold" style={{ color: col as string }}>{v as number}</div><div className="text-muted">{l as string}</div></div>
         ))}
       </div>
@@ -338,7 +339,7 @@ function SceneScreen({ d, s, at }: { d: Department; s: State; at: { x: number; y
             <div className="mt-0.5 h-1 rounded-full bg-line"><div className="h-full rounded-full transition-[width] duration-700" style={{ width: `${t.progress}%`, background: d.color }} /></div>
           </div>
         ))}
-        {!c.tasks.length && <div className="text-[.68rem] text-muted">مفيش شغل مفتوح في القسم ده</div>}
+        {!c.tasks.length && <div className="text-[.68rem] text-muted">{tx("مفيش شغل مفتوح في القسم ده")}</div>}
       </div>
     </div>
   );
@@ -362,12 +363,11 @@ function RoomLabel({ d, s }: { d: Department; s: State }) {
         {d.order === 0 && <Icon name="BrainCircuit" size={16} style={{ color: d.color, width: "1.4cqw", height: "1.4cqw" }} />}
         <span className="leading-tight">
           <span className="block font-bold text-ink" style={{ fontSize: ".98cqw" }}>{d.name}</span>
-          <span className="block ltr text-muted" style={{ fontSize: ".62cqw", letterSpacing: ".04em" }}>{d.nameEn.toUpperCase()}</span>
           <span className="mt-[.2cqw] flex gap-[.5cqw] text-soft" style={{ fontSize: ".66cqw" }}>
-            {d.id === "lounge" ? <span>{idle} إيجنت مستني شغل</span> : d.id === "brain" ? <span>كل الأقسام متوصلة هنا</span> : <>
-              <span><b className="num text-ok">{c.working}</b> شغال</span>
-              <span><b className="num text-ink">{c.queued}</b> مستني</span>
-              {c.error && <span className="text-bad">⚠ مشكلة</span>}
+            {d.id === "lounge" ? <span>{idle}{" "}{tx("إيجنت مستني شغل")}</span> : d.id === "brain" ? <span>{tx("كل الأقسام متوصلة هنا")}</span> : <>
+              <span><b className="num text-ok">{c.working}</b>{" "}{tx("شغال")}</span>
+              <span><b className="num text-ink">{c.queued}</b>{" "}{tx("مستني")}</span>
+              {c.error && <span className="text-bad">{tx("⚠ مشكلة")}</span>}
             </>}
           </span>
         </span>
@@ -389,7 +389,7 @@ function RoomScreen({ d, s }: { d: Department; s: State }) {
             <div className="mt-[.08cqw] h-[.12cqw] rounded-full bg-line"><div className="h-full rounded-full transition-[width] duration-700" style={{ width: `${t.progress}%`, background: d.color }} /></div>
           </div>
         ))}
-        {!c.tasks.length && <div className="text-muted" style={{ fontSize: ".34cqw" }}>مفيش شغل مفتوح في القسم ده</div>}
+        {!c.tasks.length && <div className="text-muted" style={{ fontSize: ".34cqw" }}>{tx("مفيش شغل مفتوح في القسم ده")}</div>}
       </div>
     </div>
   );
@@ -420,15 +420,15 @@ function TvScreen({ s }: { s: State }) {
   const running = s.tasks.filter((t) => t.stage === "running").length;
   const waiting = s.tasks.filter((t) => t.stage === "queued" || t.stage === "needs_info").length;
   const review = s.reviews.filter((r) => r.status === "pending" || r.status === "checked").length;
-  if (!open) return <button onClick={() => setOpen(true)} className="glass absolute left-3 top-14 z-20 flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold"><span className="pulse-dot size-2 rounded-full bg-bad" />شاشة العمليات</button>;
+  if (!open) return <button onClick={() => setOpen(true)} className="glass absolute left-3 top-14 z-20 flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold"><span className="pulse-dot size-2 rounded-full bg-bad" />{tx("شاشة العمليات")}</button>;
   return (
-    <section className="glass scan absolute left-3 top-14 z-20 w-[min(390px,calc(100%-24px))] rounded-2xl p-3.5 fade-in" aria-label="شاشة العمليات">
+    <section className="glass scan absolute left-3 top-14 z-20 w-[min(390px,calc(100%-24px))] rounded-2xl p-3.5 fade-in" aria-label={tx("شاشة العمليات")}>
       <div className="flex items-center justify-between">
-        <span className="flex items-center gap-2 font-bold"><span className="pulse-dot size-2 rounded-full bg-bad" />شاشة العمليات · النهارده</span>
-        <span className="flex items-center gap-2"><span className="num text-xs text-muted">{new Date().toLocaleDateString("de-DE")}</span><button onClick={() => setOpen(false)} className="text-muted hover:text-ink" aria-label="تصغير"><X size={14} /></button></span>
+        <span className="flex items-center gap-2 font-bold"><span className="pulse-dot size-2 rounded-full bg-bad" />{tx("شاشة العمليات · النهارده")}</span>
+        <span className="flex items-center gap-2"><span className="num text-xs text-muted">{new Date().toLocaleDateString("de-DE")}</span><button onClick={() => setOpen(false)} className="text-muted hover:text-ink" aria-label={tx("تصغير")}><X size={14} /></button></span>
       </div>
       <div className="mt-3 grid grid-cols-4 gap-2">
-        {[["التاسكات", s.tasks.length, "#e8eef8"], ["خلص", done, "#34d399"], ["شغال", running, "#67e8f9"], ["لسه", waiting + review, "#fbbf24"]].map(([l, v, c]) => (
+        {[[tx("التاسكات"), s.tasks.length, "#e8eef8"], [tx("خلص"), done, "#34d399"], [tx("شغال"), running, "#67e8f9"], [tx("لسه"), waiting + review, "#fbbf24"]].map(([l, v, c]) => (
           <div key={l as string} className="rounded-lg bg-bg/60 py-2 text-center"><div className="num text-2xl font-bold" style={{ color: c as string }}>{v as number}</div><div className="text-[.68rem] text-muted">{l as string}</div></div>
         ))}
       </div>
@@ -444,11 +444,11 @@ function TvScreen({ s }: { s: State }) {
         })}
       </div>
       <button onClick={() => setMore((v) => !v)} className="mt-2.5 flex w-full items-center justify-between rounded-lg bg-bg/50 px-3 py-1.5 text-xs text-soft hover:text-ink">
-        <span className="truncate">{s.handoffs[0] ? <>آخر تسليم: <b style={{ color: DEPT[s.handoffs[0].from].color }}>{DEPT[s.handoffs[0].from].short}</b> ← <b style={{ color: DEPT[s.handoffs[0].to].color }}>{DEPT[s.handoffs[0].to].short}</b> · {ago(s.handoffs[0].at)}</> : "لسه مفيش تسليمات"}</span>
-        <span className="shrink-0 text-accent">{more ? "أقل" : "التفاصيل"}</span>
+        <span className="truncate">{s.handoffs[0] ? <>{tx("آخر تسليم:")}{" "}<b style={{ color: DEPT[s.handoffs[0].from].color }}>{DEPT[s.handoffs[0].from].short}</b> {dir === "rtl" ? "←" : "→"} <b style={{ color: DEPT[s.handoffs[0].to].color }}>{DEPT[s.handoffs[0].to].short}</b> · {ago(s.handoffs[0].at)}</> : tx("لسه مفيش تسليمات")}</span>
+        <span className="shrink-0 text-accent">{more ? tx("أقل") : tx("التفاصيل")}</span>
       </button>
       {more && <div className="mt-3 border-t border-line pt-2.5">
-        <div className="label">آخر التسليمات بين الأقسام</div>
+        <div className="label">{tx("آخر التسليمات بين الأقسام")}</div>
         <ul className="mt-1.5 space-y-1">
           {s.handoffs.slice(0, 5).map((h) => (
             <li key={h.id} className="flex items-center gap-1.5 text-xs">
@@ -461,7 +461,7 @@ function TvScreen({ s }: { s: State }) {
           ))}
         </ul>
       </div>}
-      {more && review > 0 && <a href={href("review")} className="mt-3 flex items-center justify-between rounded-lg bg-violet/10 px-3 py-2 text-xs text-violet hover:bg-violet/15"><span><b className="num">{review}</b> حاجة مستنية مراجعة بشرية قبل العميل</span><ArrowLeft size={12} /></a>}
+      {more && review > 0 && <a href={href("review")} className="mt-3 flex items-center justify-between rounded-lg bg-violet/10 px-3 py-2 text-xs text-violet hover:bg-violet/15"><span><b className="num">{review}</b>{" "}{tx("حاجة مستنية مراجعة بشرية قبل العميل")}</span><ArrowLeft size={12} /></a>}
     </section>
   );
 }
@@ -477,21 +477,21 @@ function RoomPanel({ d, s, width, narrow }: { d: Department; s: State; width: nu
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-center gap-3">
             <span className="grid size-10 place-items-center rounded-xl" style={{ background: d.color + "22", color: d.color }}><Icon name={d.icon} size={20} /></span>
-            <div><div className="text-xs text-muted">{d.order > 0 && d.order < 8 ? `خطوة ${d.order} من 7` : d.nameEn}</div><h2 className="text-lg font-bold">{d.name}</h2></div>
+            <div><div className="text-xs text-muted">{d.order > 0 && d.order < 8 ? tx("خطوة {0} من 7", [d.order]) : ""}</div><h2 className="text-lg font-bold">{d.name}</h2></div>
           </div>
-          <a href={href("office")} className="btn btn-ghost btn-sm" aria-label="رجوع للمبنى"><X size={15} /></a>
+          <a href={href("office")} className="btn btn-ghost btn-sm" aria-label={tx("رجوع للمبنى")}><X size={15} /></a>
         </div>
         <p className="mt-3 text-sm leading-relaxed text-soft">{d.description}</p>
         {d.id !== "lounge" && d.id !== "brain" && <div className="mt-3 grid grid-cols-3 gap-2 text-center">
-          <div className="rounded-lg bg-bg/60 py-2"><div className="num text-lg font-bold text-ok">{c.running}</div><div className="text-[.68rem] text-muted">شغال</div></div>
-          <div className="rounded-lg bg-bg/60 py-2"><div className="num text-lg font-bold">{c.queued}</div><div className="text-[.68rem] text-muted">مستني</div></div>
-          <div className="rounded-lg bg-bg/60 py-2"><div className="num text-lg font-bold text-violet">{c.review}</div><div className="text-[.68rem] text-muted">مراجعة</div></div>
+          <div className="rounded-lg bg-bg/60 py-2"><div className="num text-lg font-bold text-ok">{c.running}</div><div className="text-[.68rem] text-muted">{tx("شغال")}</div></div>
+          <div className="rounded-lg bg-bg/60 py-2"><div className="num text-lg font-bold">{c.queued}</div><div className="text-[.68rem] text-muted">{tx("مستني")}</div></div>
+          <div className="rounded-lg bg-bg/60 py-2"><div className="num text-lg font-bold text-violet">{c.review}</div><div className="text-[.68rem] text-muted">{tx("مراجعة")}</div></div>
         </div>}
       </header>
       <div className="flex-1 space-y-4 overflow-y-auto p-4">
         {d.id === "brain" ? <BrainInfo s={s} /> : <>
           <div>
-            <div className="label mb-2">الإيجنتس ({agents.length})</div>
+            <div className="label mb-2">{tx("الإيجنتس (")}{agents.length})</div>
             <ul className="space-y-2">
               {agents.map((a) => {
                 const t = s.tasks.find((x) => x.id === a.currentTaskId);
@@ -500,30 +500,30 @@ function RoomPanel({ d, s, width, narrow }: { d: Department; s: State; width: nu
                     <AgentAvatar agent={a} size={34} />
                     <span className="min-w-0 flex-1">
                       <span className="flex items-center justify-between gap-2"><span className="font-semibold">{a.name}</span><StatusBadge status={a.status} /></span>
-                      <span className="block truncate text-xs text-muted">{t ? <span className="de">{t.id} · {t.title}</span> : a.waitingFor ? `مستني: ${a.waitingFor}` : a.role}</span>
+                      <span className="block truncate text-xs text-muted">{t ? <span className="de">{t.id} · {t.title}</span> : a.waitingFor ? tx("مستني: {0}", [a.waitingFor]) : a.role}</span>
                       {t && <span className="mt-1.5 block"><Progress value={t.progress} color={a.color} /></span>}
                     </span>
                   </button></li>
                 );
               })}
-              {!agents.length && <li className="text-sm text-muted">مفيش إيجنتس هنا دلوقتي.</li>}
+              {!agents.length && <li className="text-sm text-muted">{tx("مفيش إيجنتس هنا دلوقتي.")}</li>}
             </ul>
           </div>
           {c.tasks.length > 0 && <div>
-            <div className="label mb-2">التاسكات في القسم</div>
+            <div className="label mb-2">{tx("التاسكات في القسم")}</div>
             <ul className="space-y-1.5">
               {c.tasks.slice(0, 8).map((t) => <li key={t.id} className="flex items-center justify-between gap-2 rounded-lg bg-bg/50 px-3 py-2 text-sm"><span className="truncate de">{t.title}</span><StageBadge stage={t.stage} /></li>)}
             </ul>
           </div>}
           {d.order >= 1 && d.order <= 7 && <div className="rounded-xl border border-line bg-bg/40 p-3 text-xs text-soft">
-            <div className="label mb-1.5">مكانه في خط الشغل</div>
-            <div className="flex items-center gap-2">{prev ? <a className="text-accent hover:underline" href={href(`office/${prev.id}`)}>{prev.name}</a> : <span>طارق / العميل</span>}<ArrowLeft size={12} /><b className="text-ink">{d.name}</b><ArrowLeft size={12} />{next ? <a className="text-accent hover:underline" href={href(`office/${next.id}`)}>{next.name}</a> : <span>العميل (بعد المراجعة)</span>}</div>
+            <div className="label mb-1.5">{tx("مكانه في خط الشغل")}</div>
+            <div className="flex items-center gap-2">{prev ? <a className="text-accent hover:underline" href={href(`office/${prev.id}`)}>{prev.name}</a> : <span>{tx("طارق / العميل")}</span>}<ArrowLeft size={12} /><b className="text-ink">{d.name}</b><ArrowLeft size={12} />{next ? <a className="text-accent hover:underline" href={href(`office/${next.id}`)}>{next.name}</a> : <span>{tx("العميل (بعد المراجعة)")}</span>}</div>
           </div>}
         </>}
       </div>
       <footer className="flex gap-2 border-t border-line/80 p-3">
-        <a className="btn btn-ghost btn-sm flex-1" href={href("office")}><ZoomIn size={14} className="rotate-180" />رجوع للمبنى</a>
-        {d.order >= 1 && d.order <= 7 && <a className="btn btn-primary btn-sm flex-1" href={href(`dept/${d.id}`)}>تاب القسم</a>}
+        <a className="btn btn-ghost btn-sm flex-1" href={href("office")}><ZoomIn size={14} className="rotate-180" />{tx("رجوع للمبنى")}</a>
+        {d.order >= 1 && d.order <= 7 && <a className="btn btn-primary btn-sm flex-1" href={href(`dept/${d.id}`)}>{tx("تاب القسم")}</a>}
       </footer>
     </aside>
   );
@@ -532,13 +532,13 @@ function RoomPanel({ d, s, width, narrow }: { d: Department; s: State; width: nu
 function BrainInfo({ s }: { s: State }) {
   return (
     <div className="space-y-3 text-sm text-soft">
-      <p className="leading-relaxed">كل إيجنت بيقرا ويكتب هنا بس، من خلال أدوات <span className="ltr">brain.*</span>. مفيش إيجنت بيكلم التاني مباشرة: التاسك بيتسجل، والمدير بيوزعه.</p>
+      <p className="leading-relaxed">{tx("كل إيجنت بيقرا ويكتب هنا بس، من خلال أدوات")}{" "}<span className="ltr">brain.*</span>{tx(". مفيش إيجنت بيكلم التاني مباشرة: التاسك بيتسجل، والمدير بيوزعه.")}</p>
       <div className="grid grid-cols-2 gap-2">
-        {[["تاسكات", s.tasks.length], ["تسليمات بين الأقسام", s.handoffs.length], ["مستني موافقة", s.reviews.filter((r) => r.status === "pending").length], ["ملاحظات المدير", s.flags.filter((f) => f.status === "open").length]].map(([l, v]) => (
+        {[[tx("تاسكات"), s.tasks.length], [tx("تسليمات بين الأقسام"), s.handoffs.length], [tx("مستني موافقة"), s.reviews.filter((r) => r.status === "pending").length], [tx("ملاحظات المدير"), s.flags.filter((f) => f.status === "open").length]].map(([l, v]) => (
           <div key={l as string} className="rounded-lg bg-bg/60 p-3"><div className="num text-xl font-bold text-ink">{v as number}</div><div className="text-xs text-muted">{l as string}</div></div>
         ))}
       </div>
-      <div className="rounded-lg border border-line p-3 text-xs leading-relaxed"><b className="text-ink">الجداول:</b> <span className="ltr">clients · leads · projects · deliveries · tasks · approvals · artifacts · agent_runs · daily_log · outbox</span> + الجديد للكونسول: <span className="ltr">console_users · employees · leave_requests · payslips · mail_summaries · agent_messages · manager_flags</span></div>
+      <div className="rounded-lg border border-line p-3 text-xs leading-relaxed"><b className="text-ink">{tx("الجداول:")}</b> <span className="ltr">clients · leads · projects · deliveries · tasks · approvals · artifacts · agent_runs · daily_log · outbox</span>{" "}{tx("+ الجديد للكونسول:")}{" "}<span className="ltr">console_users · employees · leave_requests · payslips · mail_summaries · agent_messages · manager_flags</span></div>
     </div>
   );
 }
@@ -555,7 +555,7 @@ function HandoffTicker({ s }: { s: State }) {
   ));
   return (
     <div className="flex h-10 shrink-0 items-center overflow-hidden border-t border-line bg-panel/80">
-      <span className="z-10 flex h-full shrink-0 items-center gap-2 bg-panel px-4 text-xs font-semibold text-accent"><Icon name="Radio" size={14} />تسليمات لايف</span>
+      <span className="z-10 flex h-full shrink-0 items-center gap-2 bg-panel px-4 text-xs font-semibold text-accent"><Icon name="Radio" size={14} />{tx("تسليمات لايف")}</span>
       <div className="relative flex-1 overflow-hidden"><div className="ticker inline-flex whitespace-nowrap">{row}{row}</div></div>
     </div>
   );
@@ -565,9 +565,9 @@ function Angles({ onClose }: { onClose: () => void }) {
   return (
     <div className="fixed inset-0 z-[60] grid place-items-center bg-black/80 p-4" role="dialog" aria-modal="true" onClick={onClose}>
       <div className="relative max-h-full max-w-6xl" onClick={(e) => e.stopPropagation()}>
-        <img src="./office/views.webp" alt="المبنى من 4 زوايا" className="max-h-[85vh] w-auto rounded-2xl border border-line" />
-        <button className="btn btn-ghost btn-sm glass absolute end-3 top-3" onClick={onClose} aria-label="إغلاق"><X size={15} /></button>
-        <p className="mt-2 text-center text-xs text-muted">المبنى من 4 زوايا (صورة مرجعية).</p>
+        <img src="./office/views.webp" alt={tx("المبنى من 4 زوايا")} className="max-h-[85vh] w-auto rounded-2xl border border-line" />
+        <button className="btn btn-ghost btn-sm glass absolute end-3 top-3" onClick={onClose} aria-label={tx("إغلاق")}><X size={15} /></button>
+        <p className="mt-2 text-center text-xs text-muted">{tx("المبنى من 4 زوايا (صورة مرجعية).")}</p>
       </div>
     </div>
   );

@@ -1,8 +1,9 @@
-const rtf = new Intl.RelativeTimeFormat("ar-EG", { numeric: "auto" });
+import { locale, t } from "../i18n";
+const rtf = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
 export function ago(iso: string) {
   const s = (new Date(iso).getTime() - Date.now()) / 1000;
   const a = Math.abs(s);
-  if (a < 45) return "دلوقتي";
+  if (a < 45) return t("دلوقتي");
   if (a < 3600) return rtf.format(Math.round(s / 60), "minute");
   if (a < 86400) return rtf.format(Math.round(s / 3600), "hour");
   return rtf.format(Math.round(s / 86400), "day");

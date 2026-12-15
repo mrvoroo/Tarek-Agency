@@ -195,6 +195,26 @@ export interface Integration {
   phase: 1 | 2 | 3;
 }
 
+// A built website waiting for a human: preview, QA result, and the three decisions (approve / changes / reject).
+export type DeliveryStage = "building" | "qa" | "review" | "approved" | "rejected" | "delivered";
+export interface QaCheck { id: string; ok: boolean; level: "fail" | "warn"; detail: string }
+export interface Delivery {
+  id: string;                 // DEL-001
+  projectId: string;
+  title: string;
+  client: string;
+  slug: string;
+  stage: DeliveryStage;
+  qaStatus: "PASS" | "REVISE" | "HUMAN_REVIEW" | null;
+  checks: QaCheck[];
+  revision: number;
+  previewUrl: string | null;  // https://preview.<domain>/<slug>/ once Ahmad published it
+  shots: { w: number; src: string }[]; // full-page QA screenshots (360 / 768 / 1280)
+  updatedAt: string;
+  log: { at: string; by: string; text: string }[];
+  demo?: boolean;
+}
+
 export interface Settings {
   reviewerCanSend: boolean;   // false: reviewer checks, Tarek gives the final yes (CLAUDE.md rule today)
   simSpeed: number;           // demo simulation speed
@@ -211,6 +231,7 @@ export interface State {
   tasks: Task[];
   handoffs: Handoff[];
   reviews: ReviewItem[];
+  deliveries: Delivery[];
   mails: MailThread[];
   employees: Employee[];
   leaves: LeaveRequest[];

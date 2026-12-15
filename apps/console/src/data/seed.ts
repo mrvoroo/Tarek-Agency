@@ -1,4 +1,4 @@
-import type { Agent, Employee, Integration, LeaveRequest, MailThread, Payslip, ReviewItem, State, Task, User, DeptId } from "./types";
+import type { Agent, Delivery, Employee, Integration, LeaveRequest, MailThread, Payslip, ReviewItem, State, Task, User, DeptId } from "./types";
 
 // Demo data. Everything here is marked as demo in the UI. Real data comes from the Brain (agency-core) once it is connected.
 // No real salaries, prices or client results are invented: those fields stay empty until Tarek enters them.
@@ -129,13 +129,45 @@ export const INTEGRATIONS: Integration[] = [
   { id: "skills", name: "Skills أحمد الجاية", what: "SEO/Legal DE، إعلانات Google/Meta، Creative", env: [], status: "waiting", owner: "ahmad", phase: 2 },
 ];
 
+// The real demo build (npm run demo → skills/agency-premium-web, brief fixtures/briefs/zahnarzt-demo.json). Screenshots and checks are its actual QA output.
+export const DELIVERIES_SEED: Delivery[] = [{
+  id: "DEL-001", projectId: "prj_demo", title: "Landing Page: Zahnarztpraxis Muster (Demo)", client: "Zahnarztpraxis Muster (Demo)", slug: "demo-zahnarzt",
+  stage: "review", qaStatus: "HUMAN_REVIEW", revision: 0, previewUrl: null, updatedAt: ago(25), demo: true,
+  shots: [{ w: 1280, src: "./previews/demo-zahnarzt/1280.jpg" }, { w: 768, src: "./previews/demo-zahnarzt/768.jpg" }, { w: 360, src: "./previews/demo-zahnarzt/360.jpg" }],
+  checks: [
+    { id: "overflow-360", ok: true, level: "fail", detail: "no sideways scroll" },
+    { id: "tap-360", ok: true, level: "warn", detail: "touch targets ok" },
+    { id: "overflow-768", ok: true, level: "fail", detail: "no sideways scroll" },
+    { id: "tap-768", ok: true, level: "warn", detail: "touch targets ok" },
+    { id: "overflow-1280", ok: true, level: "fail", detail: "no sideways scroll" },
+    { id: "tap-1280", ok: true, level: "warn", detail: "touch targets ok" },
+    { id: "h1", ok: true, level: "fail", detail: "1 h1 element(s)" },
+    { id: "lang", ok: true, level: "fail", detail: "lang=\"de\"" },
+    { id: "meta", ok: true, level: "fail", detail: "title 71 chars, description 127 chars" },
+    { id: "labels", ok: true, level: "fail", detail: "all fields labelled" },
+    { id: "legal-links", ok: true, level: "fail", detail: "footer: impressum ✓, datenschutz ✓" },
+    { id: "placeholders", ok: true, level: "warn", detail: "no placeholders" },
+    { id: "page-impressum-", ok: true, level: "fail", detail: "/impressum/ → 200" },
+    { id: "placeholders-impressum-", ok: false, level: "warn", detail: "/impressum/ still has 28 [placeholder] fields: real data needed from the owner" },
+    { id: "page-datenschutz-", ok: true, level: "fail", detail: "/datenschutz/ → 200" },
+    { id: "placeholders-datenschutz-", ok: false, level: "warn", detail: "/datenschutz/ still has 16 [placeholder] fields: real data needed from the owner" },
+    { id: "no-tracking-before-consent", ok: true, level: "fail", detail: "no third-party tracking/fonts" },
+    { id: "external-requests", ok: true, level: "warn", detail: "all assets self-hosted" },
+    { id: "console-errors", ok: true, level: "fail", detail: "none" },
+  ],
+  log: [
+    { at: ago(40), by: "web-builder", text: "اتبنى ونجح الـ build" },
+    { at: ago(25), by: "qa-delivery", text: "QA: 17 من 19 تمام. الـ Impressum والـ Datenschutz لسه فيهم بيانات ناقصة من صاحب العيادة" },
+  ],
+}];
+
 export function seedState(): State {
   const spend = Array.from({ length: 14 }, (_, i) => ({ day: new Date(now - (13 - i) * 86_400_000).toISOString().slice(0, 10), usd: 0 }));
   const agents = AGENTS_SEED.map((a) => ({ ...a }));
   const tasks = TASKS_SEED.map((t) => ({ ...t, history: [...t.history] }));
   for (const t of tasks) if (t.stage === "running" && t.agent) { const a = agents.find((x) => x.id === t.agent); if (a) { a.status = "working"; a.currentTaskId = t.id; } }
   return {
-    version: 3, mode: "demo", me: null,
+    version: 4, mode: "demo", me: null,
     users: USERS, agents, tasks, handoffs: [
       { id: "H-1", at: ago(90), taskId: "T-1042", title: "Landing Page: Zahnarztpraxis Muster", from: "uiux", to: "dev", fromAgent: "designer", toAgent: "web-builder" },
       { id: "H-2", at: ago(120), taskId: "T-1045", title: "QA: Landing Page Physio", from: "dev", to: "qa", fromAgent: "web-builder", toAgent: "qa-delivery" },
@@ -143,7 +175,7 @@ export function seedState(): State {
       { id: "H-4", at: ago(60), taskId: "T-1044", title: "Campaign Package (Zahnarzt)", from: "sales", to: "marketing", fromAgent: "sales", toAgent: "marketing" },
       { id: "H-5", at: ago(30), taskId: "T-1049", title: "Physio Muster Preview", from: "qa", to: "delivery", fromAgent: "qa-delivery", toAgent: "client-success" },
     ],
-    reviews: REVIEWS_SEED.map((r) => ({ ...r })), mails: MAILS_SEED.map((m) => ({ ...m })),
+    reviews: REVIEWS_SEED.map((r) => ({ ...r })), deliveries: DELIVERIES_SEED.map((d) => structuredClone(d)), mails: MAILS_SEED.map((m) => ({ ...m })),
     employees: EMPLOYEES_SEED.map((e) => ({ ...e })), leaves: LEAVES_SEED.map((l) => ({ ...l })), payslips: PAYSLIPS_SEED.map((p) => ({ ...p })),
     chats: [
       { id: "c1", agentId: "manager", from: "agent", text: "صباح الخير. النهارده عندنا 11 تاسك: 5 شغالين، 3 مستنيين مراجعة، وواحد ناقصه معلومات من طارق (رقم الضريبة). كل الإيجنتس شغالين كويس.", at: ago(30) },

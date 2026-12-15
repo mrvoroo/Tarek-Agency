@@ -1,5 +1,6 @@
 import { set, get, liveHooks } from "./store";
-import type { Task, ReviewItem, DeptId } from "./types";
+import type { Task, ReviewItem, DeptId, Delivery, QaCheck } from "./types";
+import type { DeliveryDecision } from "./store";
 
 // Live mode: when the console is served by agency-core, it reads the real Brain through /console/api.
 // Anything without a backend yet (HR, mail) stays on the local demo data and says so in the UI.
@@ -37,6 +38,7 @@ interface LiveState {
   approvals: { id: string; action: string; summary: string; requested_by: string; approver: string; status: string; payload: Record<string, unknown>; created_at: string; reviewed_by: string | null }[];
   spendByAgent: { agent: string; runs: number; cost: number }[];
   flags: { agent: string; severity: "high" | "medium" | "low"; reason: string; detail: string }[];
+  deliveries?: { id: string; project_id: string; stage: string; qa_status: string | null; checks: QaCheck[] | null; shots: number[]; revision_count: number; preview_url: string | null; updated_at: string; slug: string | null; client: string | null }[];
 }
 
 const AGENT_DEPT: Record<string, DeptId> = { jarvis: "exec", manager: "exec", finance: "exec", inbox: "sales", sales: "sales", "web-builder": "dev", marketing: "marketing", "qa-delivery": "qa", "client-success": "delivery" };
@@ -52,6 +54,12 @@ export async function pull() {
     });
     s.reviews = l.approvals.map((a): ReviewItem => ({ id: a.id, taskId: null, kind: a.action.includes("publish") ? "publish" : a.action.includes("quote") ? "quote" : a.action.includes("email") ? "email" : "preview", title: a.summary, client: String(a.payload.client ?? "—"), preparedBy: a.requested_by, summaryAr: a.summary, contentDe: String(a.payload.text ?? a.payload.body ?? JSON.stringify(a.payload, null, 2)), checklist: [], status: a.status === "pending" ? (a.reviewed_by ? "checked" : "pending") : a.status === "executed" ? "sent" : (a.status as ReviewItem["status"]), needsOwner: a.approver === "tarek", createdAt: a.created_at, log: [] }));
     for (const a of s.agents) { const sp = l.spendByAgent.find((x) => x.agent === a.id); a.costTodayUsd = sp?.cost ?? 0; a.status = s.tasks.some((t) => t.agent === a.id && t.stage === "running") ? "working" : a.kind === "planned" ? "planned" : "idle"; a.currentTaskId = s.tasks.find((t) => t.agent === a.id && t.stage === "running")?.id ?? null; }
+    if (l.deliveries) s.deliveries = l.deliveries.map((d): Delivery => ({
+      id: d.id, projectId: d.project_id, title: `Landing Page: ${d.client ?? d.slug ?? d.id}`, client: d.client ?? "—", slug: d.slug ?? "",
+      stage: (["building", "qa", "review", "approved", "rejected", "delivered"].includes(d.stage) ? d.stage : "building") as Delivery["stage"],
+      qaStatus: (d.qa_status as Delivery["qaStatus"]) ?? null, checks: d.checks ?? [], revision: d.revision_count, previewUrl: d.preview_url && /^https?:/.test(d.preview_url) ? d.preview_url : null,
+      shots: d.shots.map((w) => ({ w, src: `${BASE}/deliveries/${d.id}/shots/${w}` })), updatedAt: d.updated_at, log: [],
+    }));
     s.flags = l.flags.map((f, i) => ({ id: `LF-${i}`, agentId: f.agent, severity: f.severity, reason: f.reason, detail: f.detail, at: new Date().toISOString(), status: "open" }));
   });
 }
@@ -59,6 +67,18 @@ export async function pull() {
 export async function liveDecide(id: string, decision: "check" | "approve" | "reject", note?: string) {
   await call(`approvals/${id}`, { method: "POST", body: JSON.stringify({ decision, note }) });
   await pull();
+}
+
+export async function liveDeliver(id: string, decision: DeliveryDecision, note?: string) {
+  await call(`deliveries/${id}`, { method: "POST", body: JSON.stringify({ decision, note }) });
+  await pull();
+}
+
+/** Images behind the session token (QA screenshots): fetched with the header, shown as a blob URL. */
+export async function authedSrc(src: string) {
+  const r = await fetch(src, { headers: token ? { authorization: `Bearer ${token}` } : {} });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return URL.createObjectURL(await r.blob());
 }
 
 export async function liveInstruct(agent: string, text: string) {
@@ -70,3 +90,4 @@ export const isLive = () => get().mode === "live";
 
 liveHooks.decide = liveDecide;
 liveHooks.instruct = liveInstruct;
+liveHooks.deliver = liveDeliver;

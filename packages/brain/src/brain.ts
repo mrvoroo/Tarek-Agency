@@ -191,6 +191,14 @@ export class Brain {
     return (await this.db.query<{ id: string; project_id: string; stage: string; qa_status: string | null; revision_count: number; preview_url: string | null }>(`SELECT * FROM deliveries WHERE id=$1`, [deliveryId]))[0] ?? null;
   }
 
+  /** Deliveries for the console's preview page: QA checks and the screenshot widths, not the whole report. */
+  async listDeliveries(limit = 50) {
+    return this.db.query<{ id: string; project_id: string; stage: string; qa_status: string | null; checks: unknown[] | null; shots: string[] | null; revision_count: number; preview_url: string | null; updated_at: string; slug: string | null; client: string | null }>(
+      `SELECT d.id, d.project_id, d.stage, d.qa_status, d.qa_report->'checks' AS checks, d.qa_report->'screenshots' AS shots, d.revision_count, d.preview_url, d.updated_at,
+              p.brief->>'slug' AS slug, p.brief->'business'->>'name' AS client
+       FROM deliveries d LEFT JOIN projects p ON p.id = d.project_id ORDER BY d.updated_at DESC LIMIT $1`, [limit]);
+  }
+
   async saveArtifact(a: { project_id?: string | null; task_id?: string | null; kind: string; path: string; meta?: Record<string, unknown> }) {
     await this.db.query(`INSERT INTO artifacts (id, project_id, task_id, kind, path, meta) VALUES ($1,$2,$3,$4,$5,$6::jsonb)`, [id("art"), a.project_id ?? null, a.task_id ?? null, a.kind, a.path, j(a.meta)]);
   }

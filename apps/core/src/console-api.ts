@@ -17,6 +17,7 @@ const ROLES: Role[] = ["owner", "admin", "reviewer", "developer", "viewer"];
 /** Who gives the final yes on an approval. Same split as Telegram: Tarek = business, Ahmad = technical. */
 const APPROVER_OF: Partial<Record<Role, Approver>> = { owner: "tarek", developer: "ahmad" };
 const CAN_REVIEW: Role[] = ["owner", "admin", "reviewer", "developer"];
+const SHOT_W = [360, 768, 1280];
 const CAN_INSTRUCT: Role[] = ["owner", "admin", "reviewer", "developer"];
 
 export async function hashPassword(pw: string) {
@@ -87,8 +88,9 @@ export function registerConsole(app: FastifyInstance, ctx: Ctx) {
   app.get("/console/api/state", async (req, reply) => {
     const user = await auth(req, reply); if (!user) return;
     await managerCheck(ctx).catch(() => []);
-    const [tasks, approvals, spendByAgent, flags, snap] = await Promise.all([ctx.brain.recentTasks(150), ctx.brain.recentApprovals(80), ctx.brain.spendByAgent(1), ctx.brain.openFlags(), ctx.brain.snapshot()]);
-    return { tasks, approvals, spendByAgent, flags, snapshot: snap, me: { id: user.id, name: user.name, role: user.role } };
+    const [tasks, approvals, spendByAgent, flags, snap, dels] = await Promise.all([ctx.brain.recentTasks(150), ctx.brain.recentApprovals(80), ctx.brain.spendByAgent(1), ctx.brain.openFlags(), ctx.brain.snapshot(), ctx.brain.listDeliveries(50)]);
+    const deliveries = dels.map(({ shots, ...d }) => ({ ...d, shots: (shots ?? []).map((f) => Number(path.basename(f, ".jpg"))).filter((w) => SHOT_W.includes(w)) }));
+    return { tasks, approvals, spendByAgent, flags, snapshot: snap, deliveries, me: { id: user.id, name: user.name, role: user.role } };
   });
 
   // Review gate: reviewer "check" → owner/developer final "approve" (runs the executor) or "reject".
@@ -111,6 +113,50 @@ export function registerConsole(app: FastifyInstance, ctx: Ctx) {
       return reply.code(409).send({ error: "لازم موظف يراجعه الأول." });
     const msg = await ctx.approvals.decide(id, b.data.decision === "approve" ? "approved" : "rejected", as);
     return { ok: true, message: msg };
+  });
+
+  // Website previews. approve/reject = client-facing decision → Tarek only, recorded as an approved row in `approvals`.
+  // changes = back to the web-builder with the note (any reviewer). Nothing is sent to the client from here.
+  app.post("/console/api/deliveries/:id", async (req, reply) => {
+    const user = await auth(req, reply); if (!user) return;
+    const role = user.role as Role;
+    const b = z.object({ decision: z.enum(["approve", "changes", "reject"]), note: z.string().trim().max(2000).optional() }).safeParse(req.body);
+    if (!b.success) return reply.code(400).send({ error: "طلب مش مفهوم." });
+    const { decision, note = "" } = b.data;
+    if (decision === "changes" ? !CAN_REVIEW.includes(role) : role !== "owner") return reply.code(403).send({ error: "الموافقة والرفض لطارق بس." });
+    if (decision !== "approve" && !note) return reply.code(400).send({ error: "اكتب السبب أو التعديل المطلوب." });
+    const id = String((req.params as { id: string }).id);
+    const d = await ctx.brain.getDelivery(id);
+    if (!d) return reply.code(404).send({ error: "التسليم ده مش موجود." });
+    if (!["qa", "review"].includes(d.stage)) return reply.code(409).send({ error: "التسليم ده اتقرر قبل كده أو لسه بيتبني." });
+
+    if (decision === "approve") {
+      const a = await ctx.brain.requestApproval({ action: "approve_delivery", payload: { delivery_id: id, note }, summary: `${id}: موافقة على الموقع من الكونسول`, requested_by: `console:${user.id}`, approver: "tarek" });
+      return { ok: true, message: await ctx.approvals.decide(a.id, "approved", "tarek") };
+    }
+    if (decision === "changes") {
+      const project = await ctx.brain.getProject(d.project_id);
+      await ctx.brain.updateDelivery(id, { stage: "building", bumpRevision: true });
+      const t = await ctx.brain.createTask({ owner_agent: "web-builder", type: "build_site", priority: 2, created_by: `console:${user.id}`, payload: { brief: project?.brief, project_id: d.project_id, delivery_id: id, revision_notes: note } });
+      await ctx.brain.log("console", `${id}: تعديل مطلوب من ${user.name}: ${note.slice(0, 300)}`);
+      return { ok: true, task_id: t.id };
+    }
+    await ctx.brain.updateDelivery(id, { stage: "rejected" });
+    await ctx.brain.log("console", `${id}: اترفض من ${user.name}: ${note.slice(0, 300)}`);
+    return { ok: true };
+  });
+
+  // QA screenshots of a delivery (workspaces/<slug>/qa/<width>.jpg), behind the console login.
+  app.get("/console/api/deliveries/:id/shots/:w", async (req, reply) => {
+    const user = await auth(req, reply); if (!user) return;
+    const { id, w } = req.params as { id: string; w: string };
+    const [row] = (await ctx.brain.listDeliveries(200)).filter((x) => x.id === id);
+    const width = Number(w);
+    if (!row?.slug || !/^[a-z0-9-]{2,60}$/.test(row.slug) || !SHOT_W.includes(width)) return reply.code(404).send({ error: "مش موجود." });
+    try {
+      const buf = await readFile(path.resolve(ctx.config.WORKSPACES_DIR, row.slug, "qa", `${width}.jpg`));
+      return reply.header("cache-control", "private, max-age=300").type("image/jpeg").send(buf);
+    } catch { return reply.code(404).send({ error: "مش موجود." }); }
   });
 
   // Instruction to an agent from the console chat = a task in the Brain (the worker runs it). Nothing goes outside.

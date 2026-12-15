@@ -3,6 +3,7 @@ import { ICONS } from "./icons";
 import { X } from "lucide-react";
 import type { Agent, AgentStatus, TaskStage, ReviewStatus } from "../data/types";
 import { cx } from "../lib/format";
+import { tx, LANGS, lang, setLang } from "../i18n";
 
 export function Icon({ name, size = 18, className, style }: { name: string; size?: number; className?: string; style?: React.CSSProperties }) {
   const C = (ICONS as Record<string, React.ComponentType<{ size?: number; className?: string; style?: React.CSSProperties }>>)[name] ?? ICONS.Circle;
@@ -53,8 +54,8 @@ export function Stat({ label, value, hint, icon, tone = "accent", onClick }: { l
 }
 
 const STATUS: Record<AgentStatus, { t: string; c: string }> = {
-  working: { t: "شغال", c: "#34d399" }, idle: { t: "فاضي", c: "#94a3b8" }, waiting: { t: "مستني", c: "#fbbf24" },
-  error: { t: "فيه مشكلة", c: "#fb7185" }, offline: { t: "مقفول", c: "#475569" }, planned: { t: "لسه هيتضاف", c: "#a78bfa" },
+  working: { t: tx("شغال"), c: "#34d399" }, idle: { t: tx("فاضي"), c: "#94a3b8" }, waiting: { t: tx("مستني"), c: "#fbbf24" },
+  error: { t: tx("فيه مشكلة"), c: "#fb7185" }, offline: { t: tx("مقفول"), c: "#475569" }, planned: { t: tx("لسه هيتضاف"), c: "#a78bfa" },
 };
 export const statusInfo = (s: AgentStatus) => STATUS[s];
 
@@ -64,8 +65,8 @@ export function StatusBadge({ status }: { status: AgentStatus }) {
 }
 
 const STAGE: Record<TaskStage, { t: string; c: string }> = {
-  queued: { t: "في الطابور", c: "#94a3b8" }, running: { t: "شغال", c: "#67e8f9" }, needs_info: { t: "ناقص معلومات", c: "#fbbf24" },
-  review: { t: "مستني مراجعة", c: "#a78bfa" }, approved: { t: "اتوافق", c: "#34d399" }, done: { t: "خلص", c: "#34d399" }, failed: { t: "فشل", c: "#fb7185" },
+  queued: { t: tx("في الطابور"), c: "#94a3b8" }, running: { t: tx("شغال"), c: "#67e8f9" }, needs_info: { t: tx("ناقص معلومات"), c: "#fbbf24" },
+  review: { t: tx("مستني مراجعة"), c: "#a78bfa" }, approved: { t: tx("اتوافق"), c: "#34d399" }, done: { t: tx("خلص"), c: "#34d399" }, failed: { t: tx("فشل"), c: "#fb7185" },
 };
 export const stageInfo = (s: TaskStage) => STAGE[s];
 export function StageBadge({ stage }: { stage: TaskStage }) {
@@ -74,8 +75,8 @@ export function StageBadge({ stage }: { stage: TaskStage }) {
 }
 
 const RSTATUS: Record<ReviewStatus, { t: string; c: string }> = {
-  pending: { t: "مستني مراجعة", c: "#fbbf24" }, checked: { t: "اتراجع · مستني طارق", c: "#67e8f9" }, changes: { t: "رجع للتعديل", c: "#fb923c" },
-  approved: { t: "اتوافق · جاهز يتبعت", c: "#34d399" }, rejected: { t: "اترفض", c: "#fb7185" }, sent: { t: "اتبعت للعميل", c: "#34d399" },
+  pending: { t: tx("مستني مراجعة"), c: "#fbbf24" }, checked: { t: tx("اتراجع · مستني طارق"), c: "#67e8f9" }, changes: { t: tx("رجع للتعديل"), c: "#fb923c" },
+  approved: { t: tx("اتوافق · جاهز يتبعت"), c: "#34d399" }, rejected: { t: tx("اترفض"), c: "#fb7185" }, sent: { t: tx("اتبعت للعميل"), c: "#34d399" },
 };
 export const reviewInfo = (s: ReviewStatus) => RSTATUS[s];
 export function ReviewBadge({ status }: { status: ReviewStatus }) {
@@ -110,11 +111,11 @@ export function Drawer({ open, onClose, title, children, wide }: { open: boolean
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-50 flex" role="dialog" aria-modal="true">
-      <button aria-label="إغلاق" className="absolute inset-0 bg-black/55 backdrop-blur-[2px]" onClick={onClose} />
+      <button aria-label={tx("إغلاق")} className="absolute inset-0 bg-black/55 backdrop-blur-[2px]" onClick={onClose} />
       <aside className={cx("relative ms-auto h-full w-full overflow-y-auto border-s border-line bg-panel shadow-2xl fade-in", wide ? "max-w-3xl" : "max-w-xl")}>
         <header className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-line bg-panel/95 px-5 py-4 backdrop-blur">
           <div className="font-semibold">{title}</div>
-          <button className="btn btn-ghost btn-sm" onClick={onClose} aria-label="إغلاق"><X size={16} /></button>
+          <button className="btn btn-ghost btn-sm" onClick={onClose} aria-label={tx("إغلاق")}><X size={16} /></button>
         </header>
         <div className="p-5">{children}</div>
       </aside>
@@ -150,5 +151,19 @@ export function DemoNote({ children }: { children: ReactNode }) {
 }
 
 export function Locked({ what }: { what: string }) {
-  return <Empty icon="Lock" title="مش متاح لصلاحيتك" text={`الجزء ده (${what}) محتاج صلاحية أعلى. كلم طارق لو محتاجه.`} />;
+  return <Empty icon="Lock" title={tx("مش متاح لصلاحيتك")} text={tx("الجزء ده ({0}) محتاج صلاحية أعلى. كلم طارق لو محتاجه.", [what])} />;
+}
+
+/** EN · DE · ع switcher. Changing it reloads the page in the chosen language. */
+export function LangSwitch({ className }: { className?: string }) {
+  return (
+    <div className={cx("flex items-center rounded-lg border border-line bg-panel/70 p-0.5", className)} role="group" aria-label="Language / Sprache / اللغة">
+      {LANGS.map((l) => (
+        <button key={l.id} onClick={() => setLang(l.id)} title={l.label} aria-pressed={lang === l.id}
+          className={cx("num rounded-md px-2 py-1 text-[.7rem] font-bold transition", lang === l.id ? "bg-accent text-[#04202a]" : "text-muted hover:text-ink")}>
+          {l.short}
+        </button>
+      ))}
+    </div>
+  );
 }

@@ -2,7 +2,8 @@ import { useState } from "react";
 import { useStore, login } from "../data/store";
 import { liveLogin } from "../data/api";
 import { ROLE_INFO } from "../lib/perm";
-import { Icon, UserAvatar } from "../components/ui";
+import { Icon, LangSwitch, UserAvatar } from "../components/ui";
+import { tx } from "../i18n";
 
 export default function Login({ live }: { live: boolean }) {
   const users = useStore((s) => s.users.filter((u) => u.active));
@@ -14,18 +15,19 @@ export default function Login({ live }: { live: boolean }) {
       <div className="glass relative w-full max-w-md rounded-3xl p-7 fade-in">
         <div className="flex items-center gap-3">
           <span className="grid size-11 place-items-center rounded-2xl bg-gradient-to-br from-accent to-sky-500 text-[#04202a] shadow-[0_0_30px_-4px_#22d3ee]"><Icon name="Orbit" size={22} /></span>
-          <div><h1 className="text-xl font-bold">غرفة التحكم</h1><p className="text-xs text-muted ltr text-end">Tarek Agency OS</p></div>
+          <div className="flex-1"><h1 className="text-xl font-bold">{tx("غرفة التحكم")}</h1><p className="text-xs text-muted ltr">Tarek Agency OS</p></div>
+          <LangSwitch />
         </div>
         {live ? (
-          <form className="mt-6 space-y-3" onSubmit={async (e) => { e.preventDefault(); setBusy(true); setErr(""); try { await liveLogin(email, pw); } catch (x) { setErr(x instanceof Error ? x.message : "مش قادر أدخل"); } setBusy(false); }}>
-            <label className="block"><span className="label">الإيميل</span><input dir="ltr" className="input mt-1.5" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
-            <label className="block"><span className="label">الباسورد</span><input dir="ltr" className="input mt-1.5" type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} /></label>
+          <form className="mt-6 space-y-3" onSubmit={async (e) => { e.preventDefault(); setBusy(true); setErr(""); try { await liveLogin(email, pw); } catch (x) { setErr(x instanceof Error ? x.message : tx("مش قادر أدخل")); } setBusy(false); }}>
+            <label className="block"><span className="label">{tx("الإيميل")}</span><input dir="ltr" className="input mt-1.5" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
+            <label className="block"><span className="label">{tx("الباسورد")}</span><input dir="ltr" className="input mt-1.5" type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} /></label>
             {err && <p className="text-sm text-bad">{err}</p>}
-            <button className="btn btn-primary w-full" disabled={busy || !email || !pw}>دخول</button>
+            <button className="btn btn-primary w-full" disabled={busy || !email || !pw}>{tx("دخول")}</button>
           </form>
         ) : (
           <>
-            <p className="mt-5 text-sm leading-relaxed text-soft">ده <b className="text-warn">وضع التجربة</b>. اختار مين هتدخل بيه عشان تشوف كل صلاحية بتشوف إيه. مفيش حاجة بتتبعت لحد.</p>
+            <p className="mt-5 text-sm leading-relaxed text-soft">{tx("ده")}{" "}<b className="text-warn">{tx("وضع التجربة")}</b>{tx(". اختار مين هتدخل بيه عشان تشوف كل صلاحية بتشوف إيه. مفيش حاجة بتتبعت لحد.")}</p>
             <ul className="mt-4 space-y-2">
               {users.map((u) => (
                 <li key={u.id}><button onClick={() => login(u.id)} className="card-flat flex w-full items-center gap-3 p-3 text-start transition hover:border-accent/50 hover:bg-accent/5">

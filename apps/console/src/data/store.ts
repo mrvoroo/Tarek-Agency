@@ -1,6 +1,7 @@
+import { view } from "../i18n";
 import { useRef, useSyncExternalStore } from "react";
 import { seedState } from "./seed";
-import type { Agent, ChatMsg, DeptId, ManagerFlag, ReviewItem, State, Task, User } from "./types";
+import type { Agent, ChatMsg, Delivery, DeptId, ManagerFlag, ReviewItem, State, Task, User } from "./types";
 import { DEPT } from "./departments";
 import { uid } from "../lib/format";
 import { can, type Perm } from "../lib/perm";
@@ -36,7 +37,7 @@ export function useStore<T>(sel: (s: State) => T): T {
   const cache = useRef<{ s: State; v: T } | null>(null);
   return useSyncExternalStore(subscribe, () => {
     if (cache.current && cache.current.s === state) return cache.current.v;
-    const v = sel(state); cache.current = { s: state, v }; return v;
+    const v = sel(view(state)); cache.current = { s: state, v }; return v;
   });
 }
 export function reset() { const me = state.me; state = seedState(); state.me = me; emit(); }
@@ -49,7 +50,7 @@ export const nowIso = () => new Date().toISOString();
 
 // ---------------- actions ----------------
 /** Set by api.ts: in live mode the review gate and agent chat go to agency-core (which enforces the same rules). */
-export const liveHooks: { decide?: (id: string, d: "check" | "approve" | "reject", note?: string) => Promise<void>; instruct?: (agent: string, text: string) => Promise<void> } = {};
+export const liveHooks: { deliver?: (id: string, d: DeliveryDecision, note?: string) => Promise<void>; decide?: (id: string, d: "check" | "approve" | "reject", note?: string) => Promise<void>; instruct?: (agent: string, text: string) => Promise<void> } = {};
 
 export function login(userId: string) { set((s) => { s.me = userId; }); }
 export function logout() { set((s) => { s.me = null; }); }
@@ -136,6 +137,41 @@ export function briefing(s: State) {
     flags.length ? `⚠️ ملاحظات المدير: ${flags.map((f) => `${agentById(s, f.agentId)?.name}: ${f.reason}`).join(" · ")}` : "🟢 كل الإيجنتس شغالين كويس.",
   ].join("\n");
 }
+
+// ---------------- website previews (deliveries) ----------------
+export type DeliveryDecision = "approve" | "changes" | "reject";
+/** Who may press which button. Same rules on the server (console-api /deliveries/:id). */
+export function canDecideDelivery(role: User["role"], d: DeliveryDecision) {
+  return d === "changes" ? can(role, "review.check") : role === "owner"; // client-facing yes/no = Tarek only
+}
+export function deliveryAction(id: string, d: DeliveryDecision, by: User, note = "") {
+  if (!canDecideDelivery(by.role, d) || (d !== "approve" && !note.trim())) return;
+  if (state.mode === "live" && liveHooks.deliver) { void liveHooks.deliver(id, d, note).catch((e: Error) => alertLater(e.message)); return; }
+  set((s) => {
+    const x = s.deliveries.find((y) => y.id === id);
+    if (!x || !["review", "qa"].includes(x.stage)) return;
+    const log = (text: string) => { x.log.push({ at: nowIso(), by: by.id, text }); x.updatedAt = nowIso(); };
+    if (d === "approve") {
+      x.stage = "approved"; log(note ? `موافقة: ${note}` : "موافقة على الموقع");
+      // Next step goes through the review gate like every client message: the link is only sent after Tarek presses "send".
+      s.reviews.unshift({
+        id: uid("R"), taskId: null, kind: "preview", title: `Preview-Link an ${x.client} schicken`, client: x.client, preparedBy: "client-success",
+        contentDe: `Guten Tag,\n\nIhre neue Website ist als Vorschau fertig. Sie können sie hier ansehen:\n${x.previewUrl ?? "[Preview-Link]"}\n\nBitte schauen Sie sich alles in Ruhe an und geben Sie uns Bescheid, ob Sie Änderungen wünschen.\n\nMit freundlichen Grüßen\nTarek Mahfouz`,
+        summaryAr: `طارق وافق على ${x.id}. ده الإيميل اللي هيوصل للعميل باللينك.`, checklist: [{ label: "اللينك شغال ومفتوح", ok: null }, { label: "اسم العميل صح", ok: null }],
+        status: "approved", needsOwner: true, decidedBy: by.id, createdAt: nowIso(), log: [{ at: nowIso(), by: by.id, text: "اتعمل بعد الموافقة على الموقع" }],
+      });
+      pushChat(s, { agentId: "manager", from: "system", text: `✅ ${x.id} اتوافق عليه. إيميل اللينك مستني «ابعت» في المراجعة.` });
+    }
+    if (d === "changes") {
+      x.stage = "building"; x.revision += 1; log(`محتاج تعديل: ${note}`);
+      const tid = `T-${1051 + s.tasks.length + s.tick}`;
+      s.tasks.unshift({ id: tid, title: `Revision ${x.revision}: ${x.title}`, client: x.client, kind: "landing_page", dept: "dev", agent: null, stage: "queued", priority: 2, progress: 0, pipeline: ["dev", "qa", "delivery"], step: 0, createdAt: nowIso(), updatedAt: nowIso(), history: [{ at: nowIso(), dept: "delivery", agent: by.id, note: `تعديل مطلوب على ${x.id}: ${note}` }], createdBy: by.id });
+      pushChat(s, { agentId: "manager", from: "system", text: `↩️ ${x.id} رجع للمبرمج بتعديل (${tid}): ${note}` });
+    }
+    if (d === "reject") { x.stage = "rejected"; log(`اترفض: ${note}`); pushChat(s, { agentId: "manager", from: "system", text: `⛔ ${x.id} اترفض: ${note}` }); }
+  });
+}
+export const deliveryOf = (s: State, id: string): Delivery | undefined => s.deliveries.find((d) => d.id === id);
 
 // ---------------- review gate ----------------
 function alertLater(msg: string) { set((s) => { pushChat(s, { agentId: "manager", from: "system", text: `⚠️ ${msg}` }); }); }

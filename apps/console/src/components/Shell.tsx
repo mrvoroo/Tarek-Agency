@@ -4,31 +4,33 @@ import { useStore, useMe, logout, login } from "../data/store";
 import { can, ROLE_INFO, type Perm } from "../lib/perm";
 import { cx } from "../lib/format";
 import { href, useRoute, go } from "../lib/router";
-import { Icon, UserAvatar } from "./ui";
+import { Icon, LangSwitch, UserAvatar } from "./ui";
 import { AgentChatDrawer } from "./AgentChat";
+import { tx } from "../i18n";
 
-export const NAV: { group: string; items: { path: string; label: string; icon: string; perm: Perm; badge?: "review" | "mail" | "flags" | "leave" }[] }[] = [
-  { group: "الرئيسية", items: [
-    { path: "dashboard", label: "لوحة التحكم", icon: "LayoutDashboard", perm: "dashboard" },
-    { path: "office", label: "المكتب", icon: "Building2", perm: "office" },
-    { path: "chat", label: "جارفيس (البوت)", icon: "MessageSquareText", perm: "agents.chat" },
+export const NAV: { group: string; items: { path: string; label: string; icon: string; perm: Perm; badge?: "review" | "mail" | "flags" | "leave" | "previews" }[] }[] = [
+  { group: tx("الرئيسية"), items: [
+    { path: "dashboard", label: tx("لوحة التحكم"), icon: "LayoutDashboard", perm: "dashboard" },
+    { path: "office", label: tx("المكتب"), icon: "Building2", perm: "office" },
+    { path: "chat", label: tx("جارفيس (البوت)"), icon: "MessageSquareText", perm: "agents.chat" },
   ] },
-  { group: "الشغل", items: [
-    { path: "review", label: "المراجعة والموافقات", icon: "ShieldCheck", perm: "review.check", badge: "review" },
-    { path: "mail", label: "الإيميل", icon: "Mail", perm: "mail.view", badge: "mail" },
-    { path: "departments", label: "الأقسام", icon: "Network", perm: "tasks.view" },
-    { path: "tasks", label: "كل التاسكات", icon: "ListChecks", perm: "tasks.view" },
-    { path: "manager", label: "المدير والتقارير", icon: "BrainCircuit", perm: "manager.report", badge: "flags" },
+  { group: tx("الشغل"), items: [
+    { path: "review", label: tx("المراجعة والموافقات"), icon: "ShieldCheck", perm: "review.check", badge: "review" },
+    { path: "previews", label: tx("معاينة المواقع"), icon: "MonitorPlay", perm: "review.check", badge: "previews" },
+    { path: "mail", label: tx("الإيميل"), icon: "Mail", perm: "mail.view", badge: "mail" },
+    { path: "departments", label: tx("الأقسام"), icon: "Network", perm: "tasks.view" },
+    { path: "tasks", label: tx("كل التاسكات"), icon: "ListChecks", perm: "tasks.view" },
+    { path: "manager", label: tx("المدير والتقارير"), icon: "BrainCircuit", perm: "manager.report", badge: "flags" },
   ] },
-  { group: "الفريق", items: [
-    { path: "hr", label: "الموظفين", icon: "Users", perm: "hr.view" },
-    { path: "hr/leave", label: "الإجازات", icon: "CalendarDays", perm: "hr.view", badge: "leave" },
-    { path: "hr/payroll", label: "الرواتب", icon: "Wallet", perm: "hr.salary" },
+  { group: tx("الفريق"), items: [
+    { path: "hr", label: tx("الموظفين"), icon: "Users", perm: "hr.view" },
+    { path: "hr/leave", label: tx("الإجازات"), icon: "CalendarDays", perm: "hr.view", badge: "leave" },
+    { path: "hr/payroll", label: tx("الرواتب"), icon: "Wallet", perm: "hr.salary" },
   ] },
-  { group: "النظام", items: [
-    { path: "users", label: "المستخدمين والصلاحيات", icon: "KeyRound", perm: "users.manage" },
-    { path: "settings", label: "الربط والإعدادات", icon: "Settings2", perm: "settings" },
-    { path: "guide", label: "دليل التشغيل", icon: "BookOpenCheck", perm: "dashboard" },
+  { group: tx("النظام"), items: [
+    { path: "users", label: tx("المستخدمين والصلاحيات"), icon: "KeyRound", perm: "users.manage" },
+    { path: "settings", label: tx("الربط والإعدادات"), icon: "Settings2", perm: "settings" },
+    { path: "guide", label: tx("دليل التشغيل"), icon: "BookOpenCheck", perm: "dashboard" },
   ] },
 ];
 
@@ -41,6 +43,7 @@ export function Shell({ children }: { children: ReactNode }) {
     mail: s.mails.filter((m) => m.unread).length,
     flags: s.flags.filter((f) => f.status === "open").length,
     leave: s.leaves.filter((l) => l.status === "pending").length,
+    previews: s.deliveries.filter((d) => d.stage === "review" || d.stage === "qa").length,
   }));
   const [menu, setMenu] = useState(false);
   const [userMenu, setUserMenu] = useState(false);
@@ -58,7 +61,7 @@ export function Shell({ children }: { children: ReactNode }) {
     <nav className="flex h-full flex-col gap-5 overflow-y-auto px-3 pb-4 pt-4">
       <a href={href("dashboard")} className="flex items-center gap-3 px-2">
         <span className="grid size-9 place-items-center rounded-xl bg-gradient-to-br from-accent to-sky-500 text-[#04202a] shadow-[0_0_24px_-4px_#22d3ee]"><Icon name="Orbit" size={20} /></span>
-        <span className="leading-tight"><span className="block font-bold">غرفة التحكم</span><span className="block text-[.7rem] text-muted ltr">Tarek Agency OS</span></span>
+        <span className="leading-tight"><span className="block font-bold">{tx("غرفة التحكم")}</span><span className="block text-[.7rem] text-muted ltr">Tarek Agency OS</span></span>
       </a>
       {NAV.map((g) => {
         const items = g.items.filter((i) => can(user.role, i.perm));
@@ -84,9 +87,10 @@ export function Shell({ children }: { children: ReactNode }) {
           </div>
         );
       })}
-      <div className="mt-auto rounded-xl border border-line bg-bg/60 p-3 text-xs text-muted">
-        <div className="flex items-center gap-2 font-semibold text-soft"><span className={cx("size-2 rounded-full pulse-dot", mode === "demo" ? "bg-warn" : "bg-ok")} />{mode === "demo" ? "وضع التجربة" : "متوصل بالـ Brain"}</div>
-        <p className="mt-1 leading-relaxed">{mode === "demo" ? "بيانات تجريبية بتتحرك لوحدها. مفيش حاجة بتتبعت لحد." : "البيانات حقيقية من agency-core."}</p>
+      <LangSwitch className="mt-auto mb-3 self-start sm:hidden" />
+      <div className="rounded-xl border border-line bg-bg/60 p-3 text-xs text-muted sm:mt-auto">
+        <div className="flex items-center gap-2 font-semibold text-soft"><span className={cx("size-2 rounded-full pulse-dot", mode === "demo" ? "bg-warn" : "bg-ok")} />{mode === "demo" ? tx("وضع التجربة") : tx("متوصل بالـ Brain")}</div>
+        <p className="mt-1 leading-relaxed">{mode === "demo" ? tx("بيانات تجريبية بتتحرك لوحدها. مفيش حاجة بتتبعت لحد.") : tx("البيانات حقيقية من agency-core.")}</p>
       </div>
     </nav>
   );
@@ -96,19 +100,20 @@ export function Shell({ children }: { children: ReactNode }) {
       <aside className="hidden w-64 shrink-0 border-e border-line bg-panel/60 lg:block">{side}</aside>
       {menu && (
         <div className="fixed inset-0 z-40 lg:hidden">
-          <button className="absolute inset-0 bg-black/60" aria-label="إغلاق القائمة" onClick={() => setMenu(false)} />
+          <button className="absolute inset-0 bg-black/60" aria-label={tx("إغلاق القائمة")} onClick={() => setMenu(false)} />
           <aside className="relative h-full w-72 border-e border-line bg-panel">{side}</aside>
         </div>
       )}
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-3 border-b border-line bg-bg/85 px-4 backdrop-blur lg:px-6">
-          <button className="btn btn-ghost btn-sm lg:hidden" onClick={() => setMenu(true)} aria-label="القائمة"><Menu size={16} /></button>
+          <button className="btn btn-ghost btn-sm lg:hidden" onClick={() => setMenu(true)} aria-label={tx("القائمة")}><Menu size={16} /></button>
           <button onClick={() => setQ(true)} className="flex h-9 w-full max-w-md items-center gap-2 rounded-lg border border-line bg-panel px-3 text-sm text-muted transition hover:border-line-2">
-            <Search size={15} className="shrink-0" /><span className="flex-1 truncate text-start"><span className="sm:hidden">دوّر…</span><span className="hidden sm:inline">دوّر على صفحة، إيجنت، أو تاسك…</span></span><span className="kbd hidden sm:inline">Ctrl K</span>
+            <Search size={15} className="shrink-0" /><span className="flex-1 truncate text-start"><span className="sm:hidden">{tx("دوّر…")}</span><span className="hidden sm:inline">{tx("دوّر على صفحة، إيجنت، أو تاسك…")}</span></span><span className="kbd hidden sm:inline">Ctrl K</span>
           </button>
           <div className="ms-auto flex items-center gap-2">
-            {mode === "demo" && <span className="chip hidden border-warn/30 bg-warn/10 text-warn sm:inline-flex">تجربة</span>}
-            <a href={href("review")} className="btn btn-ghost btn-sm relative" aria-label="المستني موافقتك"><Bell size={16} />{counts.review > 0 && <span className="absolute -top-1 -end-1 grid size-4 place-items-center rounded-full bg-accent text-[.6rem] font-bold text-[#04202a] num">{counts.review}</span>}</a>
+            {mode === "demo" && <span className="chip hidden border-warn/30 bg-warn/10 text-warn sm:inline-flex">{tx("تجربة")}</span>}
+            <LangSwitch className="hidden sm:flex" />
+            <a href={href("review")} className="btn btn-ghost btn-sm relative" aria-label={tx("المستني موافقتك")}><Bell size={16} />{counts.review > 0 && <span className="absolute -top-1 -end-1 grid size-4 place-items-center rounded-full bg-accent text-[.6rem] font-bold text-[#04202a] num">{counts.review}</span>}</a>
             <div className="relative">
               <button onClick={() => setUserMenu((v) => !v)} className="flex items-center gap-2 rounded-lg px-1.5 py-1 hover:bg-raise">
                 <UserAvatar name={user.name} color={user.color} size={30} />
@@ -135,10 +140,10 @@ function UserMenu({ onClose }: { onClose: () => void }) {
   const me = useMe();
   return (
     <>
-      <button className="fixed inset-0 z-40 cursor-default" onClick={onClose} aria-label="إغلاق" />
+      <button className="fixed inset-0 z-40 cursor-default" onClick={onClose} aria-label={tx("إغلاق")} />
       <div className="card absolute end-0 top-11 z-50 w-72 p-2 fade-in">
         {mode === "demo" && <>
-          <div className="label px-2 py-1.5">جرّب السيستم بصلاحية تانية</div>
+          <div className="label px-2 py-1.5">{tx("جرّب السيستم بصلاحية تانية")}</div>
           {users.map((u) => (
             <button key={u.id} onClick={() => { login(u.id); onClose(); }} className={cx("flex w-full items-center gap-3 rounded-lg px-2 py-2 text-start hover:bg-raise", me?.id === u.id && "bg-raise")}>
               <UserAvatar name={u.name} color={u.color} size={28} />
@@ -147,7 +152,7 @@ function UserMenu({ onClose }: { onClose: () => void }) {
           ))}
           <div className="my-1 border-t border-line" />
         </>}
-        <button onClick={() => { logout(); go("dashboard"); }} className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-sm text-soft hover:bg-raise"><LogOut size={15} />خروج</button>
+        <button onClick={() => { logout(); go("dashboard"); }} className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-sm text-soft hover:bg-raise"><LogOut size={15} />{tx("خروج")}</button>
       </div>
     </>
   );
@@ -158,28 +163,28 @@ function CommandPalette({ onClose }: { onClose: () => void }) {
   const me = useMe();
   const agents = useStore((s) => s.agents);
   const tasks = useStore((s) => s.tasks);
-  const pages = NAV.flatMap((g) => g.items).filter((i) => can(me?.role, i.perm)).map((i) => ({ k: "صفحة", label: i.label, icon: i.icon, to: i.path }));
+  const pages = NAV.flatMap((g) => g.items).filter((i) => can(me?.role, i.perm)).map((i) => ({ k: tx("صفحة"), label: i.label, icon: i.icon, to: i.path }));
   const all = [
     ...pages,
-    ...agents.map((a) => ({ k: "إيجنت", label: `${a.name} · ${a.codename}`, icon: "Bot", to: `agent/${a.id}` })),
-    ...tasks.slice(0, 40).map((t) => ({ k: "تاسك", label: `${t.id} ${t.title}`, icon: "SquareCheck", to: `tasks?${t.id}` })),
+    ...agents.map((a) => ({ k: tx("إيجنت"), label: `${a.name} · ${a.codename}`, icon: "Bot", to: `agent/${a.id}` })),
+    ...tasks.slice(0, 40).map((t) => ({ k: tx("تاسك"), label: `${t.id} ${t.title}`, icon: "SquareCheck", to: `tasks?${t.id}` })),
   ];
   const res = all.filter((x) => x.label.toLowerCase().includes(q.toLowerCase())).slice(0, 12);
   return (
     <div className="fixed inset-0 z-[60] flex items-start justify-center p-4 pt-[12vh]" role="dialog" aria-modal="true">
-      <button className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} aria-label="إغلاق" />
+      <button className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} aria-label={tx("إغلاق")} />
       <div className="card relative w-full max-w-xl overflow-hidden fade-in">
         <div className="flex items-center gap-2 border-b border-line px-4"><Search size={16} className="text-muted" />
-          <input autoFocus className="h-12 flex-1 bg-transparent text-sm outline-none" placeholder="اكتب اسم صفحة أو إيجنت أو رقم تاسك…" value={q} onChange={(e) => setQ(e.target.value)}
+          <input autoFocus className="h-12 flex-1 bg-transparent text-sm outline-none" placeholder={tx("اكتب اسم صفحة أو إيجنت أو رقم تاسك…")} value={q} onChange={(e) => setQ(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Escape") onClose(); if (e.key === "Enter" && res[0]) { go(res[0].to); onClose(); } }} />
-          <button onClick={onClose} aria-label="إغلاق"><X size={16} className="text-muted" /></button>
+          <button onClick={onClose} aria-label={tx("إغلاق")}><X size={16} className="text-muted" /></button>
         </div>
         <ul className="max-h-[50vh] overflow-y-auto p-2">
           {res.map((r, i) => (
             <li key={r.k + r.to + i}><button onClick={() => { go(r.to); onClose(); }} className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-start text-sm hover:bg-raise">
               <Icon name={r.icon} size={16} className="text-muted" /><span className="flex-1 truncate">{r.label}</span><span className="text-[.7rem] text-muted">{r.k}</span></button></li>
           ))}
-          {!res.length && <li className="px-3 py-6 text-center text-sm text-muted">مفيش نتايج</li>}
+          {!res.length && <li className="px-3 py-6 text-center text-sm text-muted">{tx("مفيش نتايج")}</li>}
         </ul>
       </div>
     </div>

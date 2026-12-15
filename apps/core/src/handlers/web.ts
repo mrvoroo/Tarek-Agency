@@ -45,7 +45,8 @@ export const buildSiteHandler: Handler = async (ctx, task) => {
     });
   }
 
-  const build = await buildSite(dir, { NEXT_PUBLIC_SITE_URL: siteUrl(ctx, brief.slug), NEXT_PUBLIC_LEAD_ENDPOINT: leadEndpoint(ctx, brief.slug) });
+  // The preview is served at preview.<domain>/<slug>/, so the build gets that sub-path for its assets and links.
+  const build = await buildSite(dir, { NEXT_PUBLIC_SITE_URL: siteUrl(ctx, brief.slug), NEXT_PUBLIC_LEAD_ENDPOINT: leadEndpoint(ctx, brief.slug), NEXT_BASE_PATH: `/${brief.slug}` });
   if (!build.ok) return { status: "failed", result: { error: "build failed", log: build.log.slice(-1500), delivery_id: deliveryId } };
 
   await ctx.brain.saveArtifact({ project_id: projectId, task_id: task.id, kind: "site", path: build.outDir, meta: { slug: brief.slug } });
@@ -61,7 +62,7 @@ export const buildSiteHandler: Handler = async (ctx, task) => {
  */
 export const qaSiteHandler: Handler = async (ctx, task) => {
   const p = task.payload as { delivery_id: string; project_id: string; slug: string; out_dir: string; workspace: string };
-  const report = await qaStaticSite(p.out_dir, path.join(p.workspace, "qa"), ctx.config.BROWSER_EXECUTABLE);
+  const report = await qaStaticSite(p.out_dir, path.join(p.workspace, "qa"), ctx.config.BROWSER_EXECUTABLE, `/${p.slug}`);
   let verdict: "PASS" | "REVISE" | "HUMAN_REVIEW" = report.status === "FAIL" ? "REVISE" : report.status;
   let notes = report.checks.filter((c) => !c.ok).map((c) => `${c.id}: ${c.detail}`).join("\n");
 
