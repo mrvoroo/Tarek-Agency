@@ -1,0 +1,11 @@
+node_modules
+**/node_modules
+**/.next
+.git
+data
+workspaces
+Prosper Ai
+Ai Agency
+.env
+.env.*
+!.env.example

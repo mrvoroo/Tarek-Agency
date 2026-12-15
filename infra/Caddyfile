@@ -1,0 +1,16 @@
+{
+	email {$ACME_EMAIL}
+}
+
+# API: Telegram webhook, Jarvis tools, forms
+api.{$DOMAIN} {
+	reverse_proxy core:8080
+	header -Server
+}
+
+# Client previews approved by a human (workspaces/_previews/<slug>/)
+preview.{$DOMAIN} {
+	root * /srv/workspaces/_previews
+	file_server
+	header X-Robots-Tag "noindex, nofollow"
+}
