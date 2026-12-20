@@ -1,0 +1,8 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "//": "Build and test phase: the Vercel link opens the agency system (apps/console, demo mode). Used only if the Vercel project's root directory is the repo root.",
+  "framework": null,
+  "installCommand": "npm ci --prefix apps/console --no-audit --no-fund",
+  "buildCommand": "npm run build --prefix apps/console",
+  "outputDirectory": "apps/console/dist"
+}
