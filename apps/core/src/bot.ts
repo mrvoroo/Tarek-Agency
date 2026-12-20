@@ -1,4 +1,4 @@
-import { AGENTS, logger, type AgentName } from "@agency/shared";
+import { AGENTS, FINANCE_ACTION, logger, type AgentName } from "@agency/shared";
 import { runAgent } from "@agency/agents";
 import type { Ctx } from "./context.js";
 import { buildBriefing } from "./briefing.js";
@@ -9,7 +9,7 @@ const log = logger("bot");
 export interface TgUpdate {
   update_id: number;
   message?: { message_id: number; chat: { id: number }; text?: string };
-  callback_query?: { id: string; data?: string; message?: { message_id: number; chat: { id: number } } };
+  callback_query?: { id: string; data?: string; from?: { id: number }; message?: { message_id: number; chat: { id: number } } };
 }
 
 const HELP = [
@@ -27,7 +27,9 @@ const HELP = [
 export async function handleUpdate(ctx: Ctx, u: TgUpdate): Promise<void> {
   if (u.callback_query) {
     const cq = u.callback_query, chatId = cq.message?.chat.id ?? 0;
+    // the person who pressed must be the approver themselves (protects against group chats), not just the chat
     const who = ctx.notifier.whoIs(chatId);
+    if (who && cq.from && ctx.notifier.whoIs(cq.from.id) !== who) { await ctx.notifier.answerCallback(cq.id, "مش مسموح"); return; }
     const [kind, yesNo, id] = (cq.data ?? "").split(":");
     if (!who || kind !== "apr" || !id) { await ctx.notifier.answerCallback(cq.id, "مش مسموح"); return; }
     const msg = await ctx.approvals.decide(id, yesNo === "yes" ? "approved" : "rejected", who);
@@ -55,7 +57,8 @@ export async function reply(ctx: Ctx, who: "tarek" | "ahmad", text: string): Pro
     case "/start": case "/help": return HELP;
     case "/brief": return (await buildBriefing(ctx.brain, who)).text;
     case "/tasks": {
-      const t = await ctx.brain.listTasks({ status: ["queued", "running", "needs_information", "waiting_approval"], limit: 15 });
+      const all = await ctx.brain.listTasks({ status: ["queued", "running", "needs_information", "waiting_approval"], limit: 15 });
+      const t = who === "tarek" ? all : all.filter((x) => x.owner_agent !== "finance" && !FINANCE_ACTION.test(x.type));
       return t.length ? t.map((x) => `• ${x.owner_agent} · ${x.type} · ${x.status}`).join("\n") : "مفيش تاسكات مفتوحة.";
     }
     case "/approvals": {
@@ -71,6 +74,7 @@ export async function reply(ctx: Ctx, who: "tarek" | "ahmad", text: string): Pro
     case "/new": {
       const [agent, type, ...details] = rest;
       if (!AGENTS.includes(agent as AgentName) || !type) return "الشكل: /new web-builder build_site تفاصيل الطلب";
+      if (who !== "tarek" && (agent === "finance" || FINANCE_ACTION.test(type))) return "الحاجات المالية لطارق بس.";
       const t = await ctx.brain.createTask({ owner_agent: agent as AgentName, type, payload: { details: details.join(" ") }, created_by: who, priority: 3 });
       return `تمام ✅ اتعمل تاسك لـ ${agent} (${t.id})`;
     }

@@ -11,9 +11,10 @@ npm install
 npm test          # 15 test
 npm run demo      # brief → بناء موقع → QA → موافقة → preview (من غير أي Keys)
 npm run dev       # agency-core على http://localhost:8080/health
+npm run console:install && npm run console:dev   # الكونسول (وضع التجربة) على http://localhost:5174
 ```
 
-أي Key مش موجود في `.env.local` يخلي الجزء ده يشتغل mock. لما الـ Keys تيجي حطها في `.env.local` (أو `.env` على السيرفر) من غير ما تغيّر كود. السيرفر: `infra/bootstrap-hetzner.sh`.
+أي Key مش موجود في `.env.local` يخلي الجزء ده يشتغل mock. لما الـ Keys تيجي حطها في `.env.local` (أو `.env` على السيرفر) من غير ما تغيّر كود. السيرفر: `infra/bootstrap-hetzner.sh`، وبعدها أي merge على `main` بيتنشر لوحده. التفاصيل: [docs/06-go-live.md](docs/06-go-live.md).
 
 ## الخطة
 
@@ -24,6 +25,7 @@ npm run dev       # agency-core على http://localhost:8080/health
 | [docs/02-execution-plan-dec-2026.md](docs/02-execution-plan-dec-2026.md) | الخطة يوم بيوم لحد 31.12 + اللي مش هيخلص |
 | [docs/03-costs.md](docs/03-costs.md) | التكاليف الشهرية وتكلفة الـ API لكل تسليم |
 | [docs/04-open-questions-and-tarek-handoff.md](docs/04-open-questions-and-tarek-handoff.md) | أسئلة لأحمد + الحسابات + قائمة طارق (ضرايب/قانون) |
+| [docs/05-console.md](docs/05-console.md) | الكونسول (نظام تشغيل الوكالة) + المكتب التفاعلي: الشاشات، الصلاحيات، بوابة المراجعة، المراحل |
 | [skills/README.md](skills/README.md) | فين وإزاي تتركب الـ Skills (مواقع + إعلانات) |
 
 ## الأدوار

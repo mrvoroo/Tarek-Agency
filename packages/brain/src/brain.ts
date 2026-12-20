@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { AgentName, Approval, Approver, Task, TaskStatus } from "@agency/shared";
+import { requiredApprover, type AgentName, type Approval, type Approver, type Task, type TaskStatus } from "@agency/shared";
 import type { Db } from "./db.js";
 
 const id = (p: string) => `${p}_${randomUUID().replace(/-/g, "").slice(0, 12)}`;
@@ -13,6 +13,9 @@ export interface NewTask {
   due?: string | null;
   created_by?: string;
 }
+
+export interface ConsoleUser { id: string; email: string; name: string; role: string; pass_hash: string; active: boolean; created_at: string }
+export interface ManagerFlagRow { id: string; agent: string; severity: "high" | "medium" | "low"; reason: string; detail: string; status: string; created_at: string }
 
 export interface RunRecord {
   agent: string;
@@ -65,6 +68,14 @@ export class Brain {
     await this.db.query(`UPDATE tasks SET status='queued', updated_at=now() WHERE id=$1`, [taskId]);
   }
 
+  /** A human answered a NEEDS_INFORMATION task: store the answer in the payload and queue it again. */
+  async answerTask(taskId: string, answer: string, by: string) {
+    const rows = await this.db.query<Task>(
+      `UPDATE tasks SET payload = payload || jsonb_build_object('answer', $2::text, 'answered_by', $3::text), status='queued', updated_at=now()
+       WHERE id=$1 AND status='needs_information' RETURNING *`, [taskId, answer, by]);
+    return rows[0] ?? null;
+  }
+
   async getTask(taskId: string) {
     return (await this.db.query<Task>(`SELECT * FROM tasks WHERE id=$1`, [taskId]))[0] ?? null;
   }
@@ -85,9 +96,15 @@ export class Brain {
     const [row] = await this.db.query<Approval>(
       `INSERT INTO approvals (id, action, payload, summary, requested_by, approver, task_id)
        VALUES ($1,$2,$3::jsonb,$4,$5,$6,$7) RETURNING *`,
-      [id("apr"), a.action, j(a.payload), a.summary, a.requested_by, a.approver, a.task_id ?? null],
+      [id("apr"), a.action, j(a.payload), a.summary, a.requested_by, requiredApprover(a.action, a.approver), a.task_id ?? null],
     );
     return row;
+  }
+
+  /** Reviewer edited the client text before the final yes. Only while pending. */
+  async editApprovalText(approvalId: string, text: string) {
+    const rows = await this.db.query<Approval>(`UPDATE approvals SET payload = payload || jsonb_build_object('text', $2::text) WHERE id=$1 AND status='pending' RETURNING *`, [approvalId, text]);
+    return rows[0] ?? null;
   }
 
   /** Returns the approval only if it was still pending (prevents double execution from two button presses). */
@@ -188,8 +205,75 @@ export class Brain {
     return (await this.db.query<{ id: string; project_id: string; stage: string; qa_status: string | null; revision_count: number; preview_url: string | null }>(`SELECT * FROM deliveries WHERE id=$1`, [deliveryId]))[0] ?? null;
   }
 
+  /** Deliveries for the console's preview page: QA checks and the screenshot widths, not the whole report. */
+  async listDeliveries(limit = 50) {
+    return this.db.query<{ id: string; project_id: string; stage: string; qa_status: string | null; checks: unknown[] | null; shots: string[] | null; revision_count: number; preview_url: string | null; updated_at: string; slug: string | null; client: string | null }>(
+      `SELECT d.id, d.project_id, d.stage, d.qa_status, d.qa_report->'checks' AS checks, d.qa_report->'screenshots' AS shots, d.revision_count, d.preview_url, d.updated_at,
+              p.brief->>'slug' AS slug, p.brief->'business'->>'name' AS client
+       FROM deliveries d LEFT JOIN projects p ON p.id = d.project_id ORDER BY d.updated_at DESC LIMIT $1`, [limit]);
+  }
+
   async saveArtifact(a: { project_id?: string | null; task_id?: string | null; kind: string; path: string; meta?: Record<string, unknown> }) {
     await this.db.query(`INSERT INTO artifacts (id, project_id, task_id, kind, path, meta) VALUES ($1,$2,$3,$4,$5,$6::jsonb)`, [id("art"), a.project_id ?? null, a.task_id ?? null, a.kind, a.path, j(a.meta)]);
+  }
+
+  // ---------- console: users, human review, manager flags, agent chat ----------
+  async createConsoleUser(u: { email: string; name: string; role: string; pass_hash: string }) {
+    const [row] = await this.db.query<ConsoleUser>(
+      `INSERT INTO console_users (id, email, name, role, pass_hash) VALUES ($1,lower($2),$3,$4,$5) RETURNING *`,
+      [id("usr"), u.email, u.name, u.role, u.pass_hash],
+    );
+    return row;
+  }
+  async consoleUserByEmail(email: string) {
+    return (await this.db.query<ConsoleUser>(`SELECT * FROM console_users WHERE email=lower($1)`, [email]))[0] ?? null;
+  }
+  async consoleUser(userId: string) {
+    return (await this.db.query<ConsoleUser>(`SELECT * FROM console_users WHERE id=$1`, [userId]))[0] ?? null;
+  }
+  async countConsoleUsers() {
+    return Number((await this.db.query<{ n: number }>(`SELECT COUNT(*)::int AS n FROM console_users`))[0]?.n ?? 0);
+  }
+
+  /** A staff reviewer checked the output. Only pending approvals can be checked. */
+  async markReviewed(approvalId: string, by: string, note?: string) {
+    const rows = await this.db.query<Approval>(`UPDATE approvals SET reviewed_by=$2, reviewed_at=now(), review_note=$3 WHERE id=$1 AND status='pending' RETURNING *`, [approvalId, by, note ?? null]);
+    return rows[0] ?? null;
+  }
+
+  async recentApprovals(limit = 50) {
+    return this.db.query<Approval & { reviewed_by: string | null }>(`SELECT * FROM approvals ORDER BY created_at DESC LIMIT $1`, [limit]);
+  }
+
+  async recentTasks(limit = 100) {
+    return this.db.query<Task>(`SELECT * FROM tasks ORDER BY updated_at DESC LIMIT $1`, [limit]);
+  }
+
+  /** Raw numbers per agent for the Manager's rules (apps/core/src/manager.ts). */
+  async agentFacts() {
+    const failed = await this.db.query<{ agent: string; n: number }>(`SELECT owner_agent AS agent, COUNT(*)::int AS n FROM tasks WHERE status='failed' AND updated_at >= now() - interval '1 day' GROUP BY owner_agent`);
+    const stuck = await this.db.query<{ agent: string; id: string; type: string; hours: number }>(`SELECT owner_agent AS agent, id, type, EXTRACT(EPOCH FROM (now() - updated_at))::float / 3600 AS hours FROM tasks WHERE status='running' AND updated_at < now() - interval '3 hours'`);
+    const needsInfo = await this.db.query<{ agent: string; n: number }>(`SELECT owner_agent AS agent, COUNT(*)::int AS n FROM tasks WHERE status='needs_information' GROUP BY owner_agent`);
+    const runs = await this.db.query<{ agent: string; total: number; errors: number; cost: number }>(`SELECT agent, COUNT(*)::int AS total, COUNT(*) FILTER (WHERE status <> 'ok')::int AS errors, COALESCE(SUM(cost_usd),0)::float AS cost FROM agent_runs WHERE created_at >= now() - interval '1 day' GROUP BY agent`);
+    return { failed, stuck, needsInfo, runs, spendToday: await this.spendTodayUsd() };
+  }
+
+  async openFlags() {
+    return this.db.query<ManagerFlagRow>(`SELECT * FROM manager_flags WHERE status <> 'resolved' ORDER BY created_at DESC`);
+  }
+  /** Adds a flag unless the same agent already has an open one with the same reason. Returns it only when new. */
+  async raiseFlag(f: { agent: string; severity: string; reason: string; detail: string }) {
+    const dup = await this.db.query(`SELECT id FROM manager_flags WHERE agent=$1 AND reason=$2 AND status <> 'resolved'`, [f.agent, f.reason]);
+    if (dup.length) return null;
+    const [row] = await this.db.query<ManagerFlagRow>(`INSERT INTO manager_flags (id, agent, severity, reason, detail) VALUES ($1,$2,$3,$4,$5) RETURNING *`, [id("flg"), f.agent, f.severity, f.reason, f.detail]);
+    return row;
+  }
+  async setFlagStatus(flagId: string, status: "reported" | "resolved") {
+    await this.db.query(`UPDATE manager_flags SET status=$2 WHERE id=$1`, [flagId, status]);
+  }
+
+  async addAgentMessage(m: { agent: string; sender: string; body: string; task_id?: string | null }) {
+    await this.db.query(`INSERT INTO agent_messages (id, agent, sender, body, task_id) VALUES ($1,$2,$3,$4,$5)`, [id("amsg"), m.agent, m.sender, m.body, m.task_id ?? null]);
   }
 
   // ---------- numbers for the briefing ----------

@@ -9,9 +9,10 @@ import { buildBriefing } from "./briefing.js";
  * Server tools for the ElevenLabs Jarvis agent (agents/jarvis/elevenlabs-tools.json points here).
  * Every call must carry the shared secret header. Jarvis can only act as Tarek.
  */
-export function registerJarvisTools(app: FastifyInstance, ctx: Ctx) {
-  app.addHook("preHandler", async (req, reply) => {
-    if (!req.url.startsWith("/jarvis/")) return;
+export function registerJarvisTools(root: FastifyInstance, ctx: Ctx) {
+  // Encapsulated scope: the hook belongs to these routes, whatever spelling of the URL reached them (%6Aarvis etc.).
+  root.register(async (app) => {
+  app.addHook("onRequest", async (req, reply) => {
     const secret = ctx.config.JARVIS_TOOL_SECRET;
     const got = String(req.headers["x-jarvis-secret"] ?? "");
     if (!secret || got.length !== secret.length || !timingSafeEqual(Buffer.from(got), Buffer.from(secret))) {
@@ -37,4 +38,5 @@ export function registerJarvisTools(app: FastifyInstance, ctx: Ctx) {
   });
 
   app.post("/jarvis/tools/numbers", async () => ctx.brain.snapshot());
+  });
 }

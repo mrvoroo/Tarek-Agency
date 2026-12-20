@@ -1,5 +1,5 @@
 import type { Brain } from "@agency/brain";
-import type { Approver } from "@agency/shared";
+import { FINANCE_ACTION, type Approver } from "@agency/shared";
 
 const AGENT_AR: Record<string, string> = {
   jarvis: "جارفيس", inbox: "الإيميل", sales: "المبيعات", "web-builder": "بناء المواقع", marketing: "الإعلانات",
@@ -12,7 +12,9 @@ const AGENT_AR: Record<string, string> = {
  */
 export async function buildBriefing(brain: Brain, forWhom: Approver = "tarek") {
   const s = await brain.snapshot();
-  const urgent = await brain.listTasks({ status: ["needs_information", "failed", "queued"], limit: 20 });
+  const all = await brain.listTasks({ status: ["needs_information", "failed", "queued"], limit: 20 });
+  // money work stays Tarek's: Ahmad's briefing leaves finance tasks out
+  const urgent = forWhom === "tarek" ? all : all.filter((t) => t.owner_agent !== "finance" && !FINANCE_ACTION.test(t.type));
   const approvals = await brain.pendingApprovals(forWhom);
   const done = await brain.todaysLog();
 

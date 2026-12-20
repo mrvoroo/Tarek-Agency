@@ -18,6 +18,7 @@ services:
       DATABASE_URL: postgres://agency:${POSTGRES_PASSWORD}@db:5432/agency
       WORKSPACES_DIR: /workspaces
       PORT: "8080"
+      TRUST_PROXY: "1"   # behind Caddy: client IP for the login rate limit comes from Caddy's X-Forwarded-For
     volumes: [workspaces:/workspaces]
     depends_on: { db: { condition: service_healthy } }
 
@@ -27,7 +28,7 @@ services:
     ports: ["80:80", "443:443"]
     environment:
       DOMAIN: ${DOMAIN:?set DOMAIN in .env}
-      ACME_EMAIL: ${ACME_EMAIL:-}
+      ACME_EMAIL: ${ACME_EMAIL:-admin@${DOMAIN}}
     volumes:
       - ./infra/Caddyfile:/etc/caddy/Caddyfile:ro
       - workspaces:/srv/workspaces:ro

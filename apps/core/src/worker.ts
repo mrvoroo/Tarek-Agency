@@ -1,4 +1,4 @@
-import { logger, type Task, type TaskStatus } from "@agency/shared";
+import { logger, FINANCE_ACTION, type Task, type TaskStatus } from "@agency/shared";
 import { runAgent } from "@agency/agents";
 import type { Ctx } from "./context.js";
 
@@ -28,13 +28,15 @@ export async function processOne(ctx: Ctx, agents?: string[]): Promise<Task | nu
   try {
     const r = await h(ctx, task);
     await ctx.brain.finishTask(task.id, r.status, r.result);
-    if (r.status === "failed") await ctx.notifier.send("ahmad", `⚠️ تاسك فشل: ${task.owner_agent} · ${task.type}\n${String(r.result?.error ?? "").slice(0, 300)}`);
+    // finance work never goes to Ahmad: money is Tarek's only
+    const tech = task.owner_agent === "finance" || FINANCE_ACTION.test(task.type) ? "tarek" : "ahmad";
+    if (r.status === "failed") await ctx.notifier.send(tech, `⚠️ تاسك فشل: ${task.owner_agent} · ${task.type}\n${String(r.result?.error ?? "").slice(0, 300)}`);
     if (r.status === "needs_information") await ctx.notifier.send(task.created_by === "ahmad" ? "ahmad" : "tarek", `❓ ${task.owner_agent} محتاج معلومة: ${JSON.stringify(r.result).slice(0, 400)}`);
   } catch (e) {
     const error = e instanceof Error ? e.message : String(e);
     log.error("handler crashed", { task: task.id, error });
     if (task.attempts < 3) await ctx.brain.requeueTask(task.id);
-    else { await ctx.brain.finishTask(task.id, "failed", { error }); await ctx.notifier.send("ahmad", `🛑 تاسك وقع 3 مرات: ${task.id}\n${error.slice(0, 300)}`); }
+    else { await ctx.brain.finishTask(task.id, "failed", { error }); await ctx.notifier.send(task.owner_agent === "finance" || FINANCE_ACTION.test(task.type) ? "tarek" : "ahmad", `🛑 تاسك وقع 3 مرات: ${task.id}\n${error.slice(0, 300)}`); }
   }
   return task;
 }

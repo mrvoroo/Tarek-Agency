@@ -44,6 +44,14 @@ const schema = z.object({
   // Briefing schedule (cron, in TIMEZONE)
   BRIEFING_CRON: z.string().default("0 8 * * 1-6"),
 
+  // Console (apps/console). Without a secret, sessions are signed with a random key per start (fine on the laptop).
+  CONSOLE_SECRET: opt(),
+  CONSOLE_OWNER_EMAIL: opt(), // first start: creates Tarek's owner account if no console user exists yet
+  CONSOLE_OWNER_PASSWORD: opt(),
+  CONSOLE_REQUIRE_REVIEW: z.preprocess(blank, z.enum(["0", "1"]).default("0")), // 1 = a reviewer must check before the final yes
+  TRUST_PROXY: z.preprocess(blank, z.enum(["0", "1"]).default("0")), // 1 = behind Caddy (one proxy hop): trust its X-Forwarded-For
+  CONSOLE_DIST: z.string().default("./apps/console/dist"),
+
   // Forms (lead webhook for client sites)
   FORMS_WEBHOOK_SECRET: opt(),
 
