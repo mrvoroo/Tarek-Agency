@@ -1,6 +1,5 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "//": "Build and test phase: this Vercel link opens the agency system (apps/console, demo mode), not the agency website. Delete this file to show the website again.",
   "framework": null,
   "installCommand": "npm ci --prefix ../console --no-audit --no-fund",
   "buildCommand": "npm run build --prefix ../console && rm -rf console-dist && cp -r ../console/dist console-dist",
