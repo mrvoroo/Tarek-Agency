@@ -1,6 +1,6 @@
 # 06 — النظام لايف على السيرفر (من الريبو)
 
-> **دلوقتي (مرحلة البناء والتيست):** مفيش سيرفر. لينك Vercel ولينك GitHub Pages بيفتحوا السيستم نفسه (الكونسول + المكتب) في وضع التجربة، من غير Keys ومن غير ما حاجة تتبعت لحد. بيتبني من `apps/console` مع كل merge على `main` (`apps/agency-site/vercel.json` و`.github/workflows/pages.yml`). موقع الوكالة لسه في `apps/agency-site`؛ امسح `apps/agency-site/vercel.json` عشان يرجع يظهر على Vercel.
+> **دلوقتي (مرحلة البناء والتيست):** مفيش سيرفر. لينك Vercel بيفتح السيستم نفسه (الكونسول + المكتب) في وضع التجربة، من غير Keys ومن غير ما حاجة تتبعت لحد. بيتبني من `apps/console` مع كل merge على `main` (`apps/agency-site/vercel.json`). موقع الوكالة لسه في `apps/agency-site`؛ امسح `apps/agency-site/vercel.json` عشان يرجع يظهر على Vercel.
 >
 > الجزء اللي تحت ده لمرحلة الـ Production، لما طارق يقرر.
 
