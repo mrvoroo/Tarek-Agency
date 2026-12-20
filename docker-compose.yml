@@ -28,7 +28,7 @@ services:
     ports: ["80:80", "443:443"]
     environment:
       DOMAIN: ${DOMAIN:?set DOMAIN in .env}
-      ACME_EMAIL: ${ACME_EMAIL:-}
+      ACME_EMAIL: ${ACME_EMAIL:-admin@${DOMAIN}}
     volumes:
       - ./infra/Caddyfile:/etc/caddy/Caddyfile:ro
       - workspaces:/srv/workspaces:ro

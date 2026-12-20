@@ -14,7 +14,7 @@ npm run dev       # agency-core على http://localhost:8080/health
 npm run console:install && npm run console:dev   # الكونسول (وضع التجربة) على http://localhost:5174
 ```
 
-أي Key مش موجود في `.env.local` يخلي الجزء ده يشتغل mock. لما الـ Keys تيجي حطها في `.env.local` (أو `.env` على السيرفر) من غير ما تغيّر كود. السيرفر: `infra/bootstrap-hetzner.sh`.
+أي Key مش موجود في `.env.local` يخلي الجزء ده يشتغل mock. لما الـ Keys تيجي حطها في `.env.local` (أو `.env` على السيرفر) من غير ما تغيّر كود. السيرفر: `infra/bootstrap-hetzner.sh`، وبعدها أي merge على `main` بيتنشر لوحده. التفاصيل: [docs/06-go-live.md](docs/06-go-live.md).
 
 ## الخطة
 

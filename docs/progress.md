@@ -1,5 +1,12 @@
 # Progress
 
+## 20.12.2026: deploy from the repo
+- The server deploys `main` by itself every 2 minutes (`infra/deploy.sh`, systemd timer): build, health check, automatic rollback.
+- CI on every PR: tests, typecheck, console build, Docker image, Caddyfile, compose.
+- Fixed: Caddy didn't start when `ACME_EMAIL` was empty; `set-telegram-webhook.sh` broke on `BRIEFING_CRON`.
+- Bootstrap now creates Tarek's console login and `CONSOLE_SECRET`.
+- Checked here: agency-core on real Postgres 16 (migrations, console login, state). Waiting on Tarek: server, domain, keys (`docs/06-go-live.md`).
+
 ## 15.12.2026 (evening): the console (agency OS) + the interactive office
 
 **Built and tested (21 tests pass, console builds, live login checked against agency-core)**
